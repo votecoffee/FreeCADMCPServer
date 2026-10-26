@@ -96,9 +96,9 @@ def open_child(parent, name, *, create, user_sid):
         c.byref(result),
         None,
         win32con.FILE_ATTRIBUTE_DIRECTORY,
-        # LIST_DIRECTORY participates in share checks. Exclude write/delete so
-        # rename and concurrent reparse-data writers cannot cross a retained pin.
-        win32con.FILE_SHARE_READ,
+        # LIST_DIRECTORY participates in share checks. Exclude delete to fence
+        # rename; write sharing is required by atomic child-file replacement.
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE,
         3 if create else 1,  # FILE_OPEN_IF / FILE_OPEN; never overwrite.
         0x00200021,  # DIRECTORY | OPEN_REPARSE_POINT | SYNCHRONOUS_IO_NONALERT.
         None,

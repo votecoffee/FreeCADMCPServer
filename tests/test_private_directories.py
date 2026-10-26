@@ -271,28 +271,107 @@ def test_foreign_concurrent_parent_winner_is_not_mutated(tmp_path, monkeypatch, 
     assert (parent / "evidence.txt").read_bytes() == b"Preserve concurrent foreign winner"
 
 
-@pytest.mark.parametrize("ancestor", [False, True])
-def test_reparse_data_writer_cannot_cross_retained_pin(tmp_path, ancestor):
-    import pywintypes
+def set_fixture_junction(path, destination):
+    """Change only this test's newly created empty directory, without touching its target."""
+    import struct
+
     import win32con
     import win32file
 
-    path = tmp_path / "parent" / "private"
-    private_directories.ensure_private(path)
-    target = path.parent if ancestor else path
-    with pytest.raises(pywintypes.error) as error:
-        handle = win32file.CreateFile(
-            str(target),
-            win32con.GENERIC_WRITE,
-            win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
-            None,
-            win32con.OPEN_EXISTING,
-            win32file.FILE_FLAG_BACKUP_SEMANTICS | win32file.FILE_FLAG_OPEN_REPARSE_POINT,
-            None,
+    assert path.parent == destination.parent
+    substitute = ("\\??\\" + str(destination)).encode("utf-16le")
+    printed = str(destination).encode("utf-16le")
+    paths = substitute + b"\0\0" + printed + b"\0\0"
+    data = (
+        struct.pack(
+            "<IHHHHHH",
+            0xA0000003,
+            8 + len(paths),
+            0,
+            0,
+            len(substitute),
+            len(substitute) + 2,
+            len(printed),
         )
+        + paths
+    )
+    handle = win32file.CreateFile(
+        str(path),
+        win32con.GENERIC_WRITE,
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+        None,
+        win32con.OPEN_EXISTING,
+        win32file.FILE_FLAG_BACKUP_SEMANTICS | win32file.FILE_FLAG_OPEN_REPARSE_POINT,
+        None,
+    )
+    try:
+        win32file.DeviceIoControl(handle, 0x900A4, data, None)
+    finally:
         handle.Close()
-    assert error.value.winerror == 32
+
+
+@pytest.mark.parametrize("first_pin", [False, True])
+def test_actual_reparse_drift_refuses_without_touching_target(tmp_path, monkeypatch, first_pin):
+    path, foreign = tmp_path / "private", tmp_path / "foreign"
+    foreign.mkdir()
+    payload = foreign / "evidence.txt"
+    payload.write_bytes(b"Foreign reparse target")
+    before = private_directories._read(foreign)
+    if first_pin:
+        create = private_directories._create_private
+
+        def reparse_after_create(path):
+            pin = create(path)
+            set_fixture_junction(path, foreign)
+            return pin
+
+        monkeypatch.setattr(private_directories, "_create_private", reparse_after_create)
+    else:
+        private_directories.ensure_private(path)
+        set_fixture_junction(path, foreign)
+    with pytest.raises(ValueError, match="ordinary directory"):
+        private_directories.ensure_private(path)
+    assert private_directories._read(foreign) == before
+    assert payload.read_bytes() == b"Foreign reparse target"
+
+
+def test_actual_ancestor_reparse_before_descent_does_not_create_foreign_child(
+    tmp_path, monkeypatch
+):
+    parent, foreign = tmp_path / "parent", tmp_path / "foreign"
+    foreign.mkdir()
+    payload = foreign / "evidence.txt"
+    payload.write_bytes(b"Foreign ancestor target")
+    before = private_directories._read(foreign)
+    opened = private_directories.open_child
+
+    def reparse_after_parent_open(handle, name, **kwargs):
+        result = opened(handle, name, **kwargs)
+        if name == parent.name and result[1]:
+            set_fixture_junction(parent, foreign)
+        return result
+
+    monkeypatch.setattr(private_directories, "open_child", reparse_after_parent_open)
+    with pytest.raises(ValueError, match="ordinary directory"):
+        private_directories.ensure_private(parent / "must-not-create")
+    assert not (foreign / "must-not-create").exists()
+    assert private_directories._read(foreign) == before
+    assert payload.read_bytes() == b"Foreign ancestor target"
+
+
+def test_pinned_directory_preserves_atomic_child_file_replace(tmp_path):
+    import win32api
+
+    path = tmp_path / "private"
     private_directories.ensure_private(path)
+    destination = path / "ledger.json"
+    for value in (b"first", b"second"):
+        temporary = path / "temporary"
+        temporary.write_bytes(value)
+        temporary.replace(destination)
+        assert destination.read_bytes() == value
+    for handle, _, _ in private_directories._pins[path].nodes:
+        assert not win32api.GetHandleInformation(handle) & 1
 
 
 @pytest.mark.parametrize("ancestor", [False, True])

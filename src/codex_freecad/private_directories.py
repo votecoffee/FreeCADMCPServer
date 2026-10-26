@@ -145,7 +145,7 @@ def _open_directory(path, *, create):
         anchor = win32file.CreateFile(
             "\\\\?\\" + path.anchor,
             ntsecuritycon.FILE_READ_ATTRIBUTES | ntsecuritycon.FILE_LIST_DIRECTORY,
-            win32con.FILE_SHARE_READ,
+            win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE,
             None,
             win32con.OPEN_EXISTING,
             win32file.FILE_FLAG_BACKUP_SEMANTICS | win32file.FILE_FLAG_OPEN_REPARSE_POINT,

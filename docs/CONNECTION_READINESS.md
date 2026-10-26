@@ -63,10 +63,12 @@ user/SYSTEM ACL policy, pinned by filesystem identity. Existing correct ACLs are
 read without recursive rewrites; foreign owners or ACLs refuse on first use.
 On Windows local drives, creation returns the original directory handle with its
 private owner/DACL already applied. Each child opens relative to a retained,
-non-reparse parent handle. The process retains the whole chain without write/delete
-sharing: rename/replacement and reparse-data writers cannot cross those pins.
+non-reparse parent handle. The process retains the whole chain without delete
+sharing, preventing rename/replacement. Write sharing permits the existing
+framework's atomic child-file replacement; it does not authorize ACL repair.
 Identity and policy are read through handles before publication and on reuse;
-foreign concurrent winners refuse before any child creation. Existing ACLs and
+foreign concurrent parent winners refuse before child creation. Reparse observations
+refuse before descent and at first pin or reuse. Existing ACLs and
 payloads are never repaired. Closed handles, reparse observations or later
 identity/permission drift refuse without repinning. These managed metadata checks
 require Windows handles; they do not claim portable filesystem race protection.
