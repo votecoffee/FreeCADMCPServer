@@ -31,6 +31,8 @@ The smaller reservation is distinct from measured private memory use. Native cap
 is reserved only at the first backend call and remains with that connection until cleanup. A
 competing native call returns a busy explanation before dispatch. Hash/revision guards and durable
 uncertainty receipts protect file operations; a new chat does not reconcile an unknown write.
+Windows metadata directories retain their original creation/open handles and parent chain;
+directory replacement and foreign ownership or permissions refuse without ACL repair.
 Existing connections retain their leases and count in the same pool during updates. Earlier
 four-slot legacy generations retain their original policies and are reported separately. See the
 [connection development and capacity guide](docs/CONNECTION_READINESS.md) for limits and proof requirements.

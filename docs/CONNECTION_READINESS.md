@@ -61,11 +61,16 @@ generations retain their original implementation and locks.
 Private registry directories require the current user's ownership and the
 user/SYSTEM ACL policy, pinned by filesystem identity. Existing correct ACLs are
 read without recursive rewrites; foreign owners or ACLs refuse on first use.
-New Windows directories receive the private owner/DACL in the kernel creation
-call itself; there is no mkdir-then-path-ACL repair interval or replacement of
-an existing target. A foreign object substituted before the first pin is refused
-without permission or payload changes. Later replacement or permission drift refuses;
-native data, receipts and transaction bodies are not repaired or replayed.
+On Windows local drives, creation returns the original directory handle with its
+private owner/DACL already applied. Each child opens relative to a retained,
+non-reparse parent handle. The process retains the whole chain without write/delete
+sharing: rename/replacement and reparse-data writers cannot cross those pins.
+Identity and policy are read through handles before publication and on reuse;
+foreign concurrent winners refuse before any child creation. Existing ACLs and
+payloads are never repaired. Closed handles, reparse observations or later
+identity/permission drift refuse without repinning. These managed metadata checks
+require Windows handles; they do not claim portable filesystem race protection.
+Native data, receipts and transaction bodies are not repaired or replayed.
 
 ## Diagnose before changing capacity
 

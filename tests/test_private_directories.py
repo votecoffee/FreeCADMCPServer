@@ -1,189 +1,358 @@
-"""Actual directory-policy checks on disposable test folders only."""
+"""Actual handle/policy races on disposable Windows directories; no MCP or CAD."""
 
 import os
+import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 private_directory = pytest.importorskip("universal_tools.management").private_directory
 private_directories = pytest.importorskip("codex_freecad.private_directories")
+pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows managed metadata handles")
 
 
-def test_existing_private_directory_is_validated_without_acl_rewrites(tmp_path, monkeypatch):
+@pytest.fixture
+def no_repairs(monkeypatch):
+    import win32security
+
+    def forbidden(*args):
+        pytest.fail("Existing object permissions must not be rewritten")
+
+    monkeypatch.setattr(win32security, "SetNamedSecurityInfo", forbidden)
+    monkeypatch.setattr(win32security, "SetSecurityInfo", forbidden)
+
+
+def test_existing_private_directory_is_validated_without_acl_rewrites(tmp_path, no_repairs):
+    # Build the fixture without using an ACL writer hidden by no_repairs.
+    pin = private_directories._create_private(tmp_path / "private")
+    pin.close()
     path = tmp_path / "private"
-    private_directory(path)
     payload = path / "original.txt"
     payload.write_bytes(b"Preserved test evidence")
-
-    def forbidden(path):
-        pytest.fail("Already-private metadata directory was rewritten")
-
-    monkeypatch.setattr(private_directories, "_create_private", forbidden)
+    before = private_directories._read(path)
     private_directories.ensure_private(path)
     private_directories.ensure_private(path)
+    assert private_directories._read(path) == before
     assert payload.read_bytes() == b"Preserved test evidence"
 
 
-def test_replaced_directory_is_not_silently_repinned(tmp_path):
+def test_retained_directory_cannot_be_replaced_after_pin(tmp_path):
     path, retained = tmp_path / "private", tmp_path / "retained"
     private_directories.ensure_private(path)
-    assert path.resolve().is_relative_to(tmp_path.resolve())
-    path.rename(retained)
-    private_directory(path)
-    with pytest.raises(PermissionError, match="identity or permissions"):
-        private_directories.ensure_private(path)
-    assert retained.is_dir()
+    before = private_directories._read(path)
+    with pytest.raises(OSError) as error:
+        path.rename(retained)
+    assert error.value.winerror == 32
+    private_directories.ensure_private(path)
+    assert private_directories._read(path) == before
+    assert not retained.exists()
 
 
-def test_permission_drift_is_refused_without_automatic_repair(tmp_path):
+def change_dacl(path):
+    import ntsecuritycon
+    import win32security
+
+    descriptor = win32security.GetNamedSecurityInfo(
+        str(path), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
+    )
+    acl = descriptor.GetSecurityDescriptorDacl()
+    acl.AddAccessAllowedAceEx(
+        win32security.ACL_REVISION_DS,
+        0,
+        ntsecuritycon.FILE_GENERIC_READ,
+        win32security.CreateWellKnownSid(win32security.WinWorldSid),
+    )
+    win32security.SetNamedSecurityInfo(
+        str(path),
+        win32security.SE_FILE_OBJECT,
+        win32security.DACL_SECURITY_INFORMATION | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
+        None,
+        None,
+        acl,
+        None,
+    )
+
+
+def test_permission_drift_is_refused_without_automatic_repair(tmp_path, monkeypatch):
     path = tmp_path / "private"
     private_directories.ensure_private(path)
-    if os.name == "nt":
-        import ntsecuritycon
-        import win32security
-
-        descriptor = win32security.GetNamedSecurityInfo(
-            str(path), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
-        )
-        acl = descriptor.GetSecurityDescriptorDacl()
-        acl.AddAccessAllowedAceEx(
-            win32security.ACL_REVISION_DS,
-            0,
-            ntsecuritycon.FILE_GENERIC_READ,
-            win32security.CreateWellKnownSid(win32security.WinWorldSid),
-        )
-        win32security.SetNamedSecurityInfo(
-            str(path),
-            win32security.SE_FILE_OBJECT,
-            win32security.DACL_SECURITY_INFORMATION
-            | win32security.PROTECTED_DACL_SECURITY_INFORMATION,
-            None,
-            None,
-            acl,
-            None,
-        )
-        with pytest.raises(PermissionError, match="identity or permissions"):
-            private_directories.ensure_private(path)
-        assert (
-            win32security.GetNamedSecurityInfo(
-                str(path), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
-            )
-            .GetSecurityDescriptorDacl()
-            .GetAceCount()
-            == 3
-        )
-    else:
-        path.chmod(0o755)
-        with pytest.raises(PermissionError, match="identity or permissions"):
-            private_directories.ensure_private(path)
-        assert path.stat().st_mode & 0o777 == 0o755
-    private_directory(path)  # Restore only this test-created folder's original policy.
+    change_dacl(path)
+    before = private_directories._read(path)
+    assert not before[1]
+    monkeypatch.setattr(private_directories, "_create_private", lambda p: pytest.fail("Repinned"))
+    with pytest.raises(PermissionError, match="identity or permissions"):
+        private_directories.ensure_private(path)
+    assert private_directories._read(path) == before
 
 
-def test_existing_foreign_dacl_is_not_repaired_on_first_use(tmp_path, monkeypatch):
+def test_existing_foreign_dacl_is_not_repaired_on_first_use(tmp_path, no_repairs):
     path = tmp_path / "untrusted"
     path.mkdir()
-    if os.name != "nt":
-        path.chmod(0o755)
-    before = path.lstat()
-
-    def forbidden(path):
-        pytest.fail("Existing foreign ACL was reset")
-
-    monkeypatch.setattr(private_directories, "_create_private", forbidden)
+    payload = path / "evidence.txt"
+    payload.write_bytes(b"Foreign evidence")
+    before = private_directories._read(path)
+    assert not before[1]
     with pytest.raises(PermissionError, match="Foreign metadata directory"):
         private_directories.ensure_private(path)
-    assert path.lstat().st_ino == before.st_ino
+    assert private_directories._read(path) == before
+    assert payload.read_bytes() == b"Foreign evidence"
+    assert path not in private_directories._pins
 
 
-def test_foreign_owner_is_refused_without_takeover(tmp_path, monkeypatch):
+@pytest.mark.parametrize("already_pinned", [False, True])
+def test_foreign_owner_is_refused_without_takeover(
+    tmp_path, monkeypatch, no_repairs, already_pinned
+):
+    import win32security
+
     path = tmp_path / "foreign-owner-view"
-    private_directory(path)
-    if os.name == "nt":
-        import win32security
-
-        getter = win32security.GetNamedSecurityInfo
-
-        class ForeignOwner:
-            def __init__(self, descriptor):
-                self.descriptor = descriptor
-
-            def GetSecurityDescriptorOwner(self):
-                return win32security.CreateWellKnownSid(win32security.WinWorldSid)
-
-            def GetSecurityDescriptorDacl(self):
-                return self.descriptor.GetSecurityDescriptorDacl()
-
-            def GetSecurityDescriptorControl(self):
-                return self.descriptor.GetSecurityDescriptorControl()
-
-        monkeypatch.setattr(
-            win32security, "GetNamedSecurityInfo", lambda *args: ForeignOwner(getter(*args))
-        )
-    else:
-        monkeypatch.setattr(os, "geteuid", lambda: path.stat().st_uid + 1)
-
-    def forbidden(path):
-        pytest.fail("Foreign owner was repaired or taken over")
-
-    monkeypatch.setattr(private_directories, "_create_private", forbidden)
-    with pytest.raises(PermissionError, match="Foreign metadata directory"):
+    created = private_directories._create_private(path)
+    created.close()
+    if already_pinned:
         private_directories.ensure_private(path)
+    getter = win32security.GetSecurityInfo
 
+    class ForeignOwner:
+        def __init__(self, descriptor):
+            self.descriptor = descriptor
 
-def test_initial_reparse_observation_refuses_before_any_policy_write(tmp_path, monkeypatch):
-    path = tmp_path / "reparse-view"
-    private_directory(path)
-    original = type(path).is_symlink
-    monkeypatch.setattr(type(path), "is_symlink", lambda p: p == path or original(p))
-    monkeypatch.setattr(
-        private_directories, "_create_private", lambda p: pytest.fail("Reparse path repaired")
-    )
-    with pytest.raises(ValueError, match="ordinary directory"):
+        def GetSecurityDescriptorOwner(self):
+            return win32security.CreateWellKnownSid(win32security.WinWorldSid)
+
+        def GetSecurityDescriptorDacl(self):
+            return self.descriptor.GetSecurityDescriptorDacl()
+
+        def GetSecurityDescriptorControl(self):
+            return self.descriptor.GetSecurityDescriptorControl()
+
+    monkeypatch.setattr(win32security, "GetSecurityInfo", lambda *args: ForeignOwner(getter(*args)))
+    message = "identity or permissions" if already_pinned else "Foreign metadata directory"
+    with pytest.raises(PermissionError, match=message):
         private_directories.ensure_private(path)
+    assert (path in private_directories._pins) == already_pinned
 
 
-def test_create_to_first_pin_replacement_keeps_foreign_dacl_and_payload(tmp_path, monkeypatch):
+@pytest.mark.parametrize("equally_private", [False, True])
+def test_faithful_create_to_first_pin_swap_is_prevented(
+    tmp_path, monkeypatch, equally_private, no_repairs
+):
     target, retained, foreign = (tmp_path / name for name in ("target", "retained", "foreign"))
+    if equally_private:
+        created = private_directories._create_private(foreign)
+        created.close()
+    else:
+        foreign.mkdir()
+    payload = foreign / "evidence.txt"
+    payload.write_bytes(b"Preexisting replacement evidence")
+    foreign_before = private_directories._read(foreign)
+    create, attempts = private_directories._create_private, []
+
+    def swap_after_create(path):
+        pin = create(path)  # Original handle is already retained at native creation completion.
+        original_identity = pin.nodes[-1][1]
+        with pytest.raises(OSError) as error:
+            path.rename(retained)
+        assert error.value.winerror == 32
+        attempts.append(original_identity)
+        return pin
+
+    monkeypatch.setattr(private_directories, "_create_private", swap_after_create)
+    private_directories.ensure_private(target)
+    assert len(attempts) == 1
+    assert private_directories._read(target)[0][0] == attempts[0]
+    assert attempts[0] != foreign_before[0][0]
+    assert not retained.exists()
+    assert private_directories._read(foreign) == foreign_before
+    assert payload.read_bytes() == b"Preexisting replacement evidence"
+
+
+def test_parent_swap_is_prevented_before_child_open(tmp_path, monkeypatch):
+    parent, foreign = tmp_path / "parent", tmp_path / "foreign"
+    parent.mkdir()
     foreign.mkdir()
     payload = foreign / "evidence.txt"
-    payload.write_bytes(b"Foreign fixture evidence must remain unchanged")
-    if os.name != "nt":
-        foreign.chmod(0o755)
-        before_policy = foreign.stat().st_mode
-    else:
-        import win32security
+    payload.write_bytes(b"Foreign parent")
+    foreign_before = private_directories._read(foreign)
+    opened, attempts = private_directories.open_child, []
 
-        def policy(path):
-            descriptor = win32security.GetNamedSecurityInfo(
-                str(path), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
-            )
-            return win32security.ConvertSecurityDescriptorToStringSecurityDescriptor(
-                descriptor, win32security.SDDL_REVISION_1, win32security.DACL_SECURITY_INFORMATION
-            )
+    def swap_before_child(handle, name, **kwargs):
+        if name == "leaf" and not attempts:
+            with pytest.raises(OSError) as error:
+                parent.rename(tmp_path / "retained-parent")
+            assert error.value.winerror == 32
+            attempts.append(True)
+        return opened(handle, name, **kwargs)
 
-        before_policy = policy(foreign)
-    before_identity = (foreign.stat().st_dev, foreign.stat().st_ino)
+    monkeypatch.setattr(private_directories, "open_child", swap_before_child)
+    private_directories.ensure_private(parent / "leaf")
+    assert attempts == [True]
+    assert not (foreign / "leaf").exists()
+    assert payload.read_bytes() == b"Foreign parent"
+    assert private_directories._read(foreign) == foreign_before
+
+
+@pytest.mark.parametrize("ancestor", [False, True])
+def test_preexisting_reparse_is_refused_before_creation(tmp_path, ancestor, no_repairs):
+    foreign, link = tmp_path / "foreign", tmp_path / "link"
+    foreign.mkdir()
+    payload = foreign / "evidence.txt"
+    payload.write_bytes(b"Foreign junction target")
+    before = private_directories._read(foreign)
+    result = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(foreign)],
+        capture_output=True,
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    assert result.returncode == 0, result.stderr
+    with pytest.raises(ValueError, match="ordinary directory"):
+        private_directories.ensure_private(link / "leaf" if ancestor else link)
+    assert not (foreign / "leaf").exists()
+    assert payload.read_bytes() == b"Foreign junction target"
+    assert private_directories._read(foreign) == before
+
+
+@pytest.mark.parametrize("ancestor", [False, True])
+def test_handle_identity_drift_refuses_without_repin(tmp_path, monkeypatch, ancestor):
+    path = tmp_path / "parent" / "private"
+    private_directories.ensure_private(path)
+    pin = private_directories._pins[path]
+    selected = pin.nodes[-2 if ancestor else -1][0]
+    original = private_directories._identity
+    monkeypatch.setattr(
+        private_directories,
+        "_identity",
+        lambda handle: (0, 1) if handle is selected else original(handle),
+    )
+    with pytest.raises(PermissionError, match="identity or permissions"):
+        private_directories.ensure_private(path)
+    assert private_directories._pins[path] is pin
+
+
+def test_closed_creation_handle_is_not_replaced_by_a_fresh_path_read(tmp_path, monkeypatch):
+    path, foreign = tmp_path / "target", tmp_path / "equally-private"
+    created = private_directories._create_private(foreign)
+    created.close()
+    before = private_directories._read(foreign)
     create = private_directories._create_private
 
-    def swapped(path):
-        create(path)  # Private ACL exists from the kernel creation call.
-        assert path.resolve().is_relative_to(tmp_path.resolve())
-        assert retained.absolute().parent == path.absolute().parent
-        path.rename(retained)  # Only this test's newly created empty directory.
-        foreign.rename(path)  # Inject a different preexisting object before the first pin.
+    def closed_then_swapped(path):
+        pin = create(path)
+        pin.close()  # Fault injection: a lost original handle must fail closed.
+        path.rename(tmp_path / "retained")
+        foreign.rename(path)
+        return pin
 
-    monkeypatch.setattr(private_directories, "_create_private", swapped)
-    if os.name == "nt":
-        monkeypatch.setattr(
-            win32security,
-            "SetNamedSecurityInfo",
-            lambda *args: pytest.fail("Replacement ACL reset"),
-        )
+    monkeypatch.setattr(private_directories, "_create_private", closed_then_swapped)
+    with pytest.raises(PermissionError, match="pin is closed"):
+        private_directories.ensure_private(path)
+    assert private_directories._read(path) == before
+    assert path not in private_directories._pins
+
+
+def test_foreign_concurrent_parent_winner_is_not_mutated(tmp_path, monkeypatch, no_repairs):
+    parent = tmp_path / "new-parent"
+    opened, injected = private_directories.open_child, []
+
+    def foreign_winner(handle, name, **kwargs):
+        if name == parent.name and kwargs["create"] and not injected:
+            parent.mkdir()  # A foreign-policy winner between FILE_OPEN and FILE_OPEN_IF.
+            (parent / "evidence.txt").write_bytes(b"Preserve concurrent foreign winner")
+            injected.append(private_directories._read(parent))
+        return opened(handle, name, **kwargs)
+
+    monkeypatch.setattr(private_directories, "open_child", foreign_winner)
     with pytest.raises(PermissionError, match="Foreign metadata directory"):
-        private_directories.ensure_private(target)
-    assert (target.stat().st_dev, target.stat().st_ino) == before_identity
-    assert (
-        target / "evidence.txt"
-    ).read_bytes() == b"Foreign fixture evidence must remain unchanged"
-    assert (policy(target) if os.name == "nt" else target.stat().st_mode) == before_policy
-    assert retained.is_dir()
+        private_directories.ensure_private(parent / "must-not-create")
+    assert len(injected) == 1 and not injected[0][1]
+    assert not (parent / "must-not-create").exists()
+    assert private_directories._read(parent) == injected[0]
+    assert (parent / "evidence.txt").read_bytes() == b"Preserve concurrent foreign winner"
+
+
+@pytest.mark.parametrize("ancestor", [False, True])
+def test_reparse_data_writer_cannot_cross_retained_pin(tmp_path, ancestor):
+    import pywintypes
+    import win32con
+    import win32file
+
+    path = tmp_path / "parent" / "private"
+    private_directories.ensure_private(path)
+    target = path.parent if ancestor else path
+    with pytest.raises(pywintypes.error) as error:
+        handle = win32file.CreateFile(
+            str(target),
+            win32con.GENERIC_WRITE,
+            win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+            None,
+            win32con.OPEN_EXISTING,
+            win32file.FILE_FLAG_BACKUP_SEMANTICS | win32file.FILE_FLAG_OPEN_REPARSE_POINT,
+            None,
+        )
+        handle.Close()
+    assert error.value.winerror == 32
+    private_directories.ensure_private(path)
+
+
+@pytest.mark.parametrize("ancestor", [False, True])
+def test_reparse_attribute_drift_refuses_without_repin(tmp_path, ancestor, monkeypatch):
+    import win32file
+
+    path = tmp_path / "parent" / "private"
+    private_directories.ensure_private(path)
+    pin = private_directories._pins[path]
+    selected = pin.nodes[-2 if ancestor else -1][0]
+    original = win32file.GetFileInformationByHandle
+
+    def changed(handle):
+        values = list(original(handle))
+        if handle is selected:
+            values[0] |= 0x400
+        return tuple(values)
+
+    monkeypatch.setattr(win32file, "GetFileInformationByHandle", changed)
+    with pytest.raises(ValueError, match="ordinary directory"):
+        private_directories.ensure_private(path)
+    assert private_directories._pins[path] is pin
+
+
+def test_concurrent_creation_pins_one_winner_without_acl_repair(tmp_path, monkeypatch, no_repairs):
+    path = tmp_path / "café 工具 🚀"
+    opened = private_directories.open_child
+    barrier, guard, completions = threading.Barrier(8), threading.Lock(), []
+
+    def observe(parent, name, **kwargs):
+        if name == path.name and not kwargs["create"]:
+            barrier.wait(10)
+        handle, created = opened(parent, name, **kwargs)
+        if name == path.name:
+            with guard:
+                completions.append((created, private_directories._identity(handle)))
+        return handle, created
+
+    monkeypatch.setattr(private_directories, "open_child", observe)
+
+    def create(_):
+        pin = private_directories._create_private(path)
+        try:
+            stamp, valid = pin.read()
+            assert valid
+            return stamp
+        finally:
+            pin.close()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        stamps = list(pool.map(create, range(8)))
+    assert len(set(stamps)) == 1
+    assert len(completions) == 8 and sum(row[0] for row in completions) == 1
+
+
+@pytest.mark.parametrize(
+    "name", ["..", "a/b", "a\\b", "a:stream", "leaf.", "leaf ", "NUL", "COM¹.txt"]
+)
+def test_native_names_cannot_alias_publication_paths(name):
+    from codex_freecad.private_directory_handle import ordinary_name
+
+    with pytest.raises(ValueError, match="ordinary"):
+        ordinary_name(name)

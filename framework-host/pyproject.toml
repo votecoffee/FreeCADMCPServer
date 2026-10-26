@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freecad-mcp-host"
-version = "26.1026.114609"
+version = "26.1026.150127"
 description = "Experimental app-owned stable MCP host for FreeCADMCPServer"
 requires-python = ">=3.11"
 license = "MIT"
