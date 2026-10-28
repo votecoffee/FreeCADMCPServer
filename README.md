@@ -37,6 +37,12 @@ Existing connections retain their leases and count in the same pool during updat
 four-slot legacy generations retain their original policies and are reported separately. See the
 [connection development and capacity guide](docs/CONNECTION_READINESS.md) for limits and proof requirements.
 
+New frontends use one fixed `frontend-history-v1` namespace for session and
+generation records. Existing histories stay intact, with recovery lookup across
+both locations. Native receipts, resources, workspace and capacity locks keep
+using the original configured state; this history migration does not bypass
+native uncertainty or start another native owner.
+
 At the 256-record history limit, admission can retain up to 16 closed, stateless
 metadata sessions per transaction. Original files, identities, permissions and
 byte-identical before-images remain available through a private archive index.

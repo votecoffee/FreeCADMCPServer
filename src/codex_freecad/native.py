@@ -21,6 +21,7 @@ def native_session(client, state, registry):
     from universal_tools.management import ComponentVersion, ManagedStatus
     from universal_tools.resources import durable_json
 
+    from .metadata_history import history_root, prepare_history
     from .metadata_registry import managed_service
     from .offline_session import root_lifetime
     from .process_lifetime import ProcessSlots
@@ -32,8 +33,7 @@ def native_session(client, state, registry):
             root_lifetime(state, process_limit=4),
             resource_session(registry, state=state) as owner,
         ):
-            folder = Path(state) / "native-sessions"
-            folder.mkdir(parents=True, exist_ok=True)
+            folder = history_root(state) / "native-sessions"
             record = {
                 "profile": "direct-standalone-native",
                 "version": __version__,
@@ -50,6 +50,8 @@ def native_session(client, state, registry):
                 timeout=5,
                 label="FreeCAD session history writer contention (5 second deadline)",
             ):
+                prepare_history(state)
+                folder.mkdir(parents=True, exist_ok=True)
                 if len(list(folder.glob("*.json"))) >= 256:
                     raise RuntimeError("Native root history full; preserve the original evidence")
                 path = folder / (owner.owner_id + ".json")

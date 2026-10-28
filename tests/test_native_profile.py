@@ -8,6 +8,7 @@ import pytest
 
 from codex_freecad import __package_version__, native, native_session
 from codex_freecad.engine import CadError, Workspace
+from codex_freecad.metadata_history import history_root
 
 
 class Backend:
@@ -387,7 +388,7 @@ def test_native_owner_cleanup_failure_keeps_uncertain_root_history(tmp_path, mon
     with pytest.raises(OSError, match="Unresolved"):
         with native.native_session(client, tmp_path, tmp_path / "registry"):
             events.append("SDK-closed")
-    records = list((tmp_path / "native-sessions").glob("*.json"))
+    records = list((history_root(tmp_path) / "native-sessions").glob("*.json"))
     assert len(records) == 1 and json.loads(records[0].read_bytes())["state"] == "uncertain"
     assert events == ["SDK-closed", "client-closed", "manager-closed", "owner-close-failed"]
 
@@ -420,7 +421,7 @@ def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypat
         # The source-final marker is published after owner teardown, not at SDK EOF.
         assert all(
             "metadata_final" not in json.loads(p.read_bytes())
-            for p in (tmp_path / "native-sessions").glob("*.json")
+            for p in (history_root(tmp_path) / "native-sessions").glob("*.json")
             if json.loads(p.read_bytes())["state"] == "active"
         )
 
@@ -452,9 +453,12 @@ def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypat
             stack.enter_context(session())
         assert ProcessSlots.occupied(tmp_path / "native-frontends", limit=4) == 0
         assert ProcessSlots.occupied(tmp_path / "native-pilot", limit=1) == 0
-        assert len(list((tmp_path / "native-sessions").glob("*.json"))) == 6
+        assert len(list((history_root(tmp_path) / "native-sessions").glob("*.json"))) == 6
     assert ProcessSlots.occupied(tmp_path / "native-frontends", limit=4) == 0
-    records = [json.loads(p.read_bytes()) for p in (tmp_path / "native-sessions").glob("*.json")]
+    records = [
+        json.loads(p.read_bytes())
+        for p in (history_root(tmp_path) / "native-sessions").glob("*.json")
+    ]
     assert all(row["state"] == "closed" for row in records)
     assert all(
         row["metadata_final"]

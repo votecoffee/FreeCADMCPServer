@@ -46,6 +46,59 @@ _JOB_KEYS = {
 }
 
 
+def history_root(state):
+    """One fixed compatibility namespace; never substitute the native state root."""
+    return Path(state) / "frontend-history-v1"
+
+
+def prepare_history(state):
+    root = history_root(state)
+    ensure_private(root)
+    marker = root / "layout.json"
+    expected = {"schema_version": 1, "native_state_root": str(Path(state).absolute())}
+    if os.path.lexists(marker):
+        _verify_layout(root, state)
+    else:
+        if any(root.iterdir()):
+            raise RuntimeError("Uninitialized frontend history exists; preserve without adoption")
+        from universal_tools.resources import durable_json
+
+        durable_json(marker, expected)  # Caller holds the original history-admission lock.
+    return root
+
+
+def _verify_layout(root, state):
+    value = _json(_read(root / "layout.json", 4096)[0])
+    if type(value.get("schema_version")) is not int or value != {
+        "schema_version": 1,
+        "native_state_root": str(Path(state).absolute()),
+    }:
+        raise ValueError("Frontend history native-state binding differs; preserve without repair")
+
+
+def read_generation(state, owner_id):
+    """Read the unique original or current generation without moving recovery evidence."""
+    if not isinstance(owner_id, str) or not _TOKEN.fullmatch(owner_id):
+        raise ValueError("Invalid recovery generation identity")
+    matches = []
+    with ExitStack() as pins:
+        for root in (Path(state), history_root(state)):
+            folder = root / "process-generations"
+            if not os.path.lexists(folder):
+                continue
+            if root != Path(state):
+                _verify_layout(root, state)
+            pin = _open_directory(folder, create=False)
+            pins.callback(pin.close)
+            pin.read()
+            path = folder / (owner_id + ".json")
+            if os.path.lexists(path):
+                matches.append(path)
+        if len(matches) > 1:
+            raise RuntimeError("Ambiguous recovery generation; preserve both original records")
+        return _json(_read(matches[0], 256 * 1024)[0]) if matches else None
+
+
 def _json(raw):
     def unique(pairs):
         result = {}
@@ -270,14 +323,16 @@ def _eligible(native, generation, records, driver, state):
     return driver.state(identity) in {"absent", "different"}  # Never an exit-code receipt.
 
 
-def _index(root, state):
+def _index(root, state, receipt_state=None):
     value = _json(_read(root / "index.json", 128 * 1024)[0])
     entries = value.get("transactions")
     if (
-        set(value) != {"schema_version", "state_root", "transactions", "retained_bytes"}
+        set(value)
+        != {"schema_version", "state_root", "native_state_root", "transactions", "retained_bytes"}
         or type(value["schema_version"]) is not int
         or value["schema_version"] != 1
         or value["state_root"] != str(state.absolute())
+        or value["native_state_root"] != str(Path(receipt_state or state).absolute())
         or not isinstance(entries, list)
         or len(entries) > ARCHIVE_TRANSACTIONS
         or type(value["retained_bytes"]) is not int
@@ -306,32 +361,34 @@ def _index(root, state):
     return value
 
 
-def retain_closed_metadata_locked(owner, state):
+def retain_closed_metadata_locked(owner, state, *, receipt_state=None):
     """Caller holds history-admission; retain original directory identities during archival."""
     state = Path(state).absolute()
+    receipt_state = Path(receipt_state or state).absolute()
+    if receipt_state != state and state != history_root(receipt_state):
+        raise ValueError("History namespace differs from its original native state binding")
     with ExitStack() as pins:
         for path in [
             state,
-            *(
-                state / name
-                for name in ("native-sessions", "process-generations", "native-receipts")
-            ),
+            receipt_state,
+            *(state / name for name in ("native-sessions", "process-generations")),
+            receipt_state / "native-receipts",
         ]:
             if os.path.lexists(path):
                 pin = _open_directory(path, create=False)
                 pins.callback(pin.close)
                 pin.read()  # Ordinary retained handles, no ACL repair of existing history.
-        return _retain(owner, state)
+        return _retain(owner, state, receipt_state)
 
 
-def _retain(owner, state):
+def _retain(owner, state, receipt_state):
     from universal_tools.resources import durable_json
 
     root = state / "frontend-history-archive"
     index = None
     if os.path.lexists(root):
         ensure_private(root)
-        index = _index(root, state)  # Pending archives block even below the count limit.
+        index = _index(root, state, receipt_state)  # Pending blocks even below the limit.
     native_paths, generation_paths = (
         _paths(state / "native-sessions"),
         _paths(state / "process-generations"),
@@ -350,7 +407,7 @@ def _retain(owner, state):
                 generation_raw, generation_revision = _read(generation_path, 256 * 1024)
                 native, generation = _json(native_raw), _json(generation_raw)
                 if native.get("owner_id") != native_path.stem or not _eligible(
-                    native, generation, records, owner.ledger.driver, state
+                    native, generation, records, owner.ledger.driver, receipt_state
                 ):
                     continue
                 candidates.append(
@@ -378,6 +435,7 @@ def _retain(owner, state):
             index = {
                 "schema_version": 1,
                 "state_root": str(state),
+                "native_state_root": str(receipt_state),
                 "transactions": [],
                 "retained_bytes": 0,
             }

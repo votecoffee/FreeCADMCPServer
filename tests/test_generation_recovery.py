@@ -7,6 +7,7 @@ import os
 import pytest
 
 from codex_freecad.generation_journal import GenerationJournal, reconcile_dead_claims
+from codex_freecad.metadata_history import prepare_history
 from codex_freecad.resource_ownership import APPLICATION_ID
 
 resources = pytest.importorskip("universal_tools.resources")
@@ -52,8 +53,12 @@ def change_owner(driver, ledger):
     return ledger.owner(APPLICATION_ID)
 
 
-def generation(state, owner, actors):
-    path = state / "process-generations" / (owner.owner_id + ".json")
+def generation(state, owner, actors, *, current=False):
+    path = (
+        (prepare_history(state) if current else state)
+        / "process-generations"
+        / (owner.owner_id + ".json")
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(
@@ -109,7 +114,10 @@ def test_journal_records_pinned_members_and_keeps_uncertainty_sticky(tmp_path, m
         assert journal.path.read_bytes() == original
 
 
-def test_recovery_requires_every_private_actor_gone_and_keeps_barrier_and_original_bytes(tmp_path):
+@pytest.mark.parametrize("current", [False, True])
+def test_recovery_requires_every_private_actor_gone_and_keeps_barrier_and_original_bytes(
+    tmp_path, current
+):
     driver, ledger, old = rig(tmp_path)
     worker = driver.add(12001, 200)
     helper = driver.add(12002, 250)
@@ -118,7 +126,7 @@ def test_recovery_requires_every_private_actor_gone_and_keeps_barrier_and_origin
         claim.resource_id, "Uncertain native work remains inspected separately"
     )
     state = tmp_path / "state"
-    generation(state, old, [old.identity.model_dump(), worker, helper])
+    generation(state, old, [old.identity.model_dump(), worker, helper], current=current)
     receipt = state / "native-receipts/original.json"
     receipt.parent.mkdir()
     receipt.write_bytes(b'{"state":"uncertain","replay_allowed":false}')
@@ -175,6 +183,7 @@ def test_live_unknown_unbound_and_legacy_claims_are_reported_and_preserved(tmp_p
 def test_refused_generation_start_does_not_publish_during_cleanup(tmp_path):
     _, _, owner = rig(tmp_path)
     journal = GenerationJournal(owner, tmp_path / "state")
+    prepare_history(tmp_path / "state")
     journal.path.parent.mkdir(parents=True)
     for index in range(256):
         (journal.path.parent / f"retained-{index}.json").write_bytes(b'{"preserve":true}')

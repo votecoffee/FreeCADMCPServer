@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-freecad"
-version = "26.1028.84227"
+version = "26.1028.90626"
 description = "Local MCP tools for live and headless FreeCAD modeling."
 requires-python = ">=3.11"
 dependencies = ["mcp==2.3.0"]

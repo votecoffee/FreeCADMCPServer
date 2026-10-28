@@ -391,6 +391,7 @@ def test_missing_committed_transaction_is_not_recreated(tmp_path):
             {
                 "schema_version": 1,
                 "state_root": str(tmp_path),
+                "native_state_root": str(tmp_path),
                 "retained_bytes": 1,
                 "transactions": [
                     {"id": "a" * 32, "state": "committed", "receipt_sha256": "0" * 64}
@@ -407,8 +408,9 @@ def test_missing_committed_transaction_is_not_recreated(tmp_path):
 def test_journal_full_admission_archives_before_new_generation(tmp_path, monkeypatch):
     from codex_freecad.generation_journal import GenerationJournal
 
-    pair(tmp_path)
-    fill(tmp_path)
+    current = history.prepare_history(tmp_path)
+    pair(current)
+    fill(current)
     ledger = Ledger()
     owner = SimpleNamespace(
         ledger=ledger, owner_id="f" * 32, identity=SimpleNamespace(model_dump=lambda **k: {})
@@ -419,4 +421,80 @@ def test_journal_full_admission_archives_before_new_generation(tmp_path, monkeyp
     journal.close("closed")
     assert journal.path.exists()
     assert len(list(journal.path.parent.glob("*.json"))) == 256
-    assert (tmp_path / "frontend-history-archive/index.json").exists()
+    assert (current / "frontend-history-archive/index.json").exists()
+
+
+def test_legacy_full_history_does_not_replace_native_state_or_block_current_history(
+    tmp_path, monkeypatch
+):
+    from codex_freecad.generation_journal import GenerationJournal
+
+    pair(tmp_path)
+    fill(tmp_path)
+    original = snapshot(tmp_path)
+    owner = SimpleNamespace(
+        ledger=Ledger(), owner_id="f" * 32, identity=SimpleNamespace(model_dump=lambda **k: {})
+    )
+    journal = GenerationJournal(owner, tmp_path)
+    monkeypatch.setattr(journal, "sample", lambda: journal.path.write_bytes(b'{"new":"active"}'))
+    journal.start()
+    journal.close("closed")
+    assert journal.state == tmp_path and journal.history == history.history_root(tmp_path)
+    assert journal.path.parent == history.history_root(tmp_path) / "process-generations"
+    after = snapshot(tmp_path)
+    assert all(after[name] == raw for name, raw in original.items())
+    assert len(list((tmp_path / "process-generations").glob("*.json"))) == 256
+    assert len(list(journal.path.parent.glob("*.json"))) == 1
+
+
+def test_generation_lookup_preserves_legacy_and_current_and_refuses_ambiguity(tmp_path):
+    native, generation = pair(tmp_path)
+    owner_id = native["owner_id"]
+    assert history.read_generation(tmp_path, owner_id) == generation
+    current = history.prepare_history(tmp_path)
+    pair(current, 2)
+    assert history.read_generation(tmp_path, f"{2:032x}")["owner_id"] == f"{2:032x}"
+    pair(current)
+    before = snapshot(tmp_path)
+    with pytest.raises(RuntimeError, match="Ambiguous"):
+        history.read_generation(tmp_path, owner_id)
+    assert snapshot(tmp_path) == before
+
+
+def test_current_retention_still_checks_original_native_receipts(tmp_path):
+    current = history.prepare_history(tmp_path)
+    native, _ = pair(current, marker=True)
+    fill(current)
+    receipt = tmp_path / "native-receipts" / native["receipt_generation"] / "unknown.json"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_bytes(b'{"state":"uncertain"}')
+    before = snapshot(tmp_path)
+    with pytest.raises(RuntimeError, match="history full"):
+        history.retain_closed_metadata_locked(
+            SimpleNamespace(ledger=Ledger()), current, receipt_state=tmp_path
+        )
+    assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("damage", ["uninitialized", "other-native-state", "boolean-schema"])
+def test_current_namespace_is_never_adopted_or_rebound(tmp_path, damage):
+    if damage == "uninitialized":
+        root = history.history_root(tmp_path)
+        history.ensure_private(root)
+        (root / "unknown.txt").write_bytes(b"preserve uncertain source")
+    else:
+        root = history.prepare_history(tmp_path)
+        (root / "layout.json").write_bytes(
+            json.dumps(
+                {
+                    "schema_version": True if damage == "boolean-schema" else 1,
+                    "native_state_root": str(
+                        tmp_path if damage == "boolean-schema" else tmp_path / "other"
+                    ),
+                }
+            ).encode()
+        )
+    before = snapshot(tmp_path)
+    with pytest.raises((RuntimeError, ValueError), match="adoption|binding differs"):
+        history.prepare_history(tmp_path)
+    assert snapshot(tmp_path) == before

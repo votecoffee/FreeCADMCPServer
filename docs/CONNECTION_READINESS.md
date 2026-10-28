@@ -78,8 +78,25 @@ Native data, receipts and transaction bodies are not repaired or replayed.
 
 ### Closed discovery history
 
-The existing `native-sessions` and `process-generations` namespaces each retain
-their 256-JSON-record bound. Before publishing a new generation at that bound,
+New frontend records use `frontend-history-v1/native-sessions` and
+`frontend-history-v1/process-generations` beneath the original state. This is one
+fixed compatibility namespace, not a new backend state, a per-release namespace
+or an automatically rotating directory. Original legacy histories remain intact;
+recovery reads the unique matching owner in either location and refuses duplicate
+owner IDs. Legacy and current native receipts, resource records, workspace and
+native/metadata capacity locks retain their original configured paths. Native
+activation still checks the original receipt barriers and native lease. A full
+legacy history does not prevent cheap new discovery, and its unknown entries do
+not become closed or successful merely because a new frontend connects.
+
+Initialization uses the original history-admission lock and a layout record bound
+to that native state. A nonempty uninitialized namespace, missing layout or changed
+binding refuses before publication; existing files are never adopted or repaired.
+
+Both legacy and current history directories have a 256-JSON-record bound each;
+the fixed migration permits at most 512 JSON rows of each kind across the two
+locations, without increasing the admission bound of either namespace. Before
+publishing a new generation at the current namespace's bound,
 the history-admission lock and original resource-ledger lock cover a bounded
 archive transaction. At most 16 matching pairs are eligible: both records must
 be closed, schema-valid headless metadata, with only the original supervisor ever
@@ -104,7 +121,7 @@ and after. A private `frontend-history-archive` holds the index, durable per-fil
 intent/readback receipts and byte-identical before-images. The receipt states
 that physical exit is unobserved: absence or PID reuse is not exit zero.
 
-Archival is bounded to 256 transactions and 64 MiB of original plus before-image
+Current-history archival is bounded to 256 transactions and 64 MiB of original plus before-image
 payloads. Index and individual receipts each have a 128 KiB read bound. At most
 4,096 archived pairs can remain beside each counted namespace; directory scans
 are bounded accordingly. This is retained evidence, not deletion or an unlimited

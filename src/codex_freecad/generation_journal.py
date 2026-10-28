@@ -12,6 +12,7 @@ import time
 import uuid
 from pathlib import Path
 
+from .metadata_history import history_root, prepare_history, read_generation
 from .process_lifetime import ProcessSlots, process_tree_snapshot
 
 
@@ -23,7 +24,8 @@ class GenerationJournal:
         self.seen = {}
         self.thread = None
         self.admitted = False
-        self.path = self.state / "process-generations" / (owner.owner_id + ".json")
+        self.history = history_root(self.state)
+        self.path = self.history / "process-generations" / (owner.owner_id + ".json")
         self.record = {
             "schema_version": 1,
             "owner_id": owner.owner_id,
@@ -74,7 +76,6 @@ class GenerationJournal:
             durable_json(self.path, self.record)
 
     def start(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         with ProcessSlots(
             self.state / "history-admission",
             limit=1,
@@ -83,7 +84,9 @@ class GenerationJournal:
         ):
             from .metadata_history import retain_closed_metadata_locked
 
-            retain_closed_metadata_locked(self.owner, self.state)
+            prepare_history(self.state)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            retain_closed_metadata_locked(self.owner, self.history, receipt_state=self.state)
             if len(list(self.path.parent.glob("*.json"))) >= 256:
                 raise RuntimeError(
                     "Process generation history full; retain/archive original evidence"
@@ -157,11 +160,10 @@ def reconcile_dead_claims(owner, state):
                 row["reason"] = "uncertain-cleanup-or-unbound-launch-intent"
                 continue
             if record.ownership == "private":
-                generation_path = state / "process-generations" / (record.owner_id + ".json")
-                if not generation_path.exists():
+                generation = read_generation(state, record.owner_id)
+                if generation is None:
                     row["reason"] = "legacy-claim-without-retained-generation-inventory"
                     continue
-                generation = json.loads(generation_path.read_bytes())
                 if (
                     generation["owner"] != record.owner.model_dump(mode="json")
                     or generation["inventory"] != "observed-job-membership"

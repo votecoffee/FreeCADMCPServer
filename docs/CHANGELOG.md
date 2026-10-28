@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 26.1028.90626 — source-review candidate
+
+- Put new frontend session and generation records in one fixed, source-bound
+  compatibility namespace when legacy history cannot safely be compacted.
+  Preserve original histories and resolve recovery against either location;
+  ambiguous owners or an unknown/rebound namespace refuse without adoption.
+- Keep native state, receipts, registry, workspace and capacity locks at their
+  original paths. Retain closed stateless current metadata with the bounded
+  transaction policy. Native live/headless activation and uncertainty gates
+  remain unchanged; source review precedes any runtime publication.
+
 ### 26.1028.84227 — source-review candidate
 
 - Retain up to 16 eligible closed discovery-session pairs when the original
