@@ -392,7 +392,8 @@ def test_native_owner_cleanup_failure_keeps_uncertain_root_history(tmp_path, mon
     assert events == ["SDK-closed", "client-closed", "manager-closed", "owner-close-failed"]
 
 
-def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["headless", "live"])
+def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypatch, mode):
     import threading
     from contextlib import ExitStack
     from types import SimpleNamespace
@@ -416,6 +417,12 @@ def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypat
             owner_id=f"{count:032x}",
             identity=SimpleNamespace(model_dump=lambda **k: {"pid": count}),
         )
+        # The source-final marker is published after owner teardown, not at SDK EOF.
+        assert all(
+            "metadata_final" not in json.loads(p.read_bytes())
+            for p in (tmp_path / "native-sessions").glob("*.json")
+            if json.loads(p.read_bytes())["state"] == "active"
+        )
 
     @contextmanager
     def manager(*args, **kwargs):
@@ -428,7 +435,13 @@ def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypat
     def session():
         return native.native_session(
             SimpleNamespace(
-                mode="headless", generation="fixture", lock=threading.Lock(), close=lambda: None
+                mode=mode,
+                generation="fixture",
+                lock=threading.Lock(),
+                close=lambda: None,
+                validated=False,
+                uncertain=False,
+                memory_policy_uncertain=False,
             ),
             tmp_path,
             tmp_path / "registry",
@@ -441,6 +454,18 @@ def test_metadata_sessions_do_not_hold_native_lifetime_slots(tmp_path, monkeypat
         assert ProcessSlots.occupied(tmp_path / "native-pilot", limit=1) == 0
         assert len(list((tmp_path / "native-sessions").glob("*.json"))) == 6
     assert ProcessSlots.occupied(tmp_path / "native-frontends", limit=4) == 0
+    records = [json.loads(p.read_bytes()) for p in (tmp_path / "native-sessions").glob("*.json")]
+    assert all(row["state"] == "closed" for row in records)
+    assert all(
+        row["metadata_final"]
+        == {
+            "policy": 1,
+            "native_validated": False,
+            "uncertain": False,
+            "memory_uncertain": False,
+        }
+        for row in records
+    )
     with session():
         assert ProcessSlots.occupied(tmp_path / "native-frontends", limit=4) == 0
 

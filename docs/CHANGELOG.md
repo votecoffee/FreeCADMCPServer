@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### 26.1028.84227 — source-review candidate
+
+- Retain up to 16 eligible closed discovery-session pairs when the original
+  256-record admission histories fill. Keep original files, exact revisions,
+  permissions and before-images behind a bounded private transaction index.
+- Preserve native receipts, resource references, live and uncertain owners,
+  unknown schemas and all native execution limits. Publish source-final metadata
+  flags after complete teardown. Process absence never becomes an exit receipt.
+- Use same-directory retained-handle renames to preserve inherited Windows
+  permissions. Pending or changed archive evidence blocks admission without
+  retry, rollback, ACL repair or native replay. Source/package review precedes
+  any changed MCP runtime or normal publication.
+
 ### 26.1026.114609 — source-review candidate
 
 - Supply the current-user owner and protected user/SYSTEM DACL directly to

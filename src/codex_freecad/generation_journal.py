@@ -81,6 +81,9 @@ class GenerationJournal:
             timeout=5,
             label="FreeCAD generation history writer contention (5 second deadline)",
         ):
+            from .metadata_history import retain_closed_metadata_locked
+
+            retain_closed_metadata_locked(self.owner, self.state)
             if len(list(self.path.parent.glob("*.json"))) >= 256:
                 raise RuntimeError(
                     "Process generation history full; retain/archive original evidence"

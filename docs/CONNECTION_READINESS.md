@@ -76,6 +76,48 @@ Native data, receipts and transaction bodies are not repaired or replayed.
 
 ## Diagnose before changing capacity
 
+### Closed discovery history
+
+The existing `native-sessions` and `process-generations` namespaces each retain
+their 256-JSON-record bound. Before publishing a new generation at that bound,
+the history-admission lock and original resource-ledger lock cover a bounded
+archive transaction. At most 16 matching pairs are eligible: both records must
+be closed, schema-valid headless metadata, with only the original supervisor ever
+observed, a verified four-process job inventory, no native receipt directory and
+no resource owner/process/member references, including terminal and other-app
+references. The exact owner must now be absent or a different process generation.
+Unknown, active, live-bridge, native-used, dirty, invalid or unverifiable records
+stay untouched. No process or resource is released by this policy.
+
+Legacy eligibility is limited to the reviewed before-resume inventory/claim
+implementations in 26.1024.101538 and 26.1026.150856. New sessions publish policy-1
+final flags only after backend, management and owner cleanup finish. That policy
+requires native validation, native uncertainty and memory uncertainty all false.
+Future changes to worker-before-resume journaling or durable claims must review
+this policy before continuing to publish its marker.
+
+The original file is renamed through its retained handle **in the same directory**
+to an indexed `.archived` name. This preserves inherited Windows ACL flags that a
+cross-directory move would convert, while removing only the `.json` admission
+entry. File identity, bytes, modification time and owner/DACL are verified before
+and after. A private `frontend-history-archive` holds the index, durable per-file
+intent/readback receipts and byte-identical before-images. The receipt states
+that physical exit is unobserved: absence or PID reuse is not exit zero.
+
+Archival is bounded to 256 transactions and 64 MiB of original plus before-image
+payloads. Index and individual receipts each have a 128 KiB read bound. At most
+4,096 archived pairs can remain beside each counted namespace; directory scans
+are bounded accordingly. This is retained evidence, not deletion or an unlimited
+history policy. Capacity exhaustion refuses with the original evidence intact.
+Pending transactions, changed committed receipts, revision drift and failed moves
+freeze further admission, even if a partial move has freed a slot. There is no
+automatic retry, rollback, overwrite, ACL repair or native-operation replay.
+
+Archive inspection/restoration requires explicit source-bound review under the
+same locks. Never restore over a new generation or use a fresh state alias to
+bypass existing native uncertainty. This history change does not alter native
+activation, the native lease, process containment, CAD engines or receipt fences.
+
 Match slot files to actual OS holders and retained process creation identities.
 Check the pinned process handle, parent, current job observations and native
 lease. An existing lock file alone is not a live owner. A live idle SDK frontend

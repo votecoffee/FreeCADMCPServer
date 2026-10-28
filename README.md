@@ -37,6 +37,13 @@ Existing connections retain their leases and count in the same pool during updat
 four-slot legacy generations retain their original policies and are reported separately. See the
 [connection development and capacity guide](docs/CONNECTION_READINESS.md) for limits and proof requirements.
 
+At the 256-record history limit, admission can retain up to 16 closed, stateless
+metadata sessions per transaction. Original files, identities, permissions and
+byte-identical before-images remain available through a private archive index.
+Native receipts, resource references, live or uncertain owners and invalid records
+are excluded. Archival is finite and interrupted transactions block new admission;
+process absence never becomes a successful native or process-exit receipt.
+
 Headless geometry, save/reopen/export and process cleanup have been exercised separately from
 source/fixture checks. GUI interaction, physical dragging and experimental shared-host acceptance
 remain separate. See [validation scope](docs/VALIDATION.md) and [service management](docs/SERVICE_MANAGEMENT.md).

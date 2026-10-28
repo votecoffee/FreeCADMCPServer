@@ -106,7 +106,19 @@ def native_session(client, state, registry):
             durable_json(path, {**record, "state": "uncertain"})
         raise
     else:
-        durable_json(path, {**record, "state": "closed"})
+        durable_json(
+            path,
+            {
+                **record,
+                "state": "closed",
+                "metadata_final": {
+                    "policy": 1,
+                    "native_validated": client.validated,
+                    "uncertain": client.uncertain,
+                    "memory_uncertain": client.memory_policy_uncertain,
+                },
+            },
+        )
 
 
 def run_native(server, client, state, registry, *, exit_process):
