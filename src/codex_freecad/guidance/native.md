@@ -41,8 +41,14 @@ Short registry transactions have a separate 5-second admission deadline. Only lo
 may wait; publication, native operations and uncertain outcomes are never replayed.
 Pre-101538 four-slot owners, if present, are reported separately and remain untouched; their
 old memory policy is not represented as newly capped. Metadata and native capacity are separate. The
-first native call reserves one shared native slot until that connection closes. Other native
-calls return busy before dispatch; metadata remains usable and there is no waiting work queue.
+first native call reserves one shared native slot. Call `release_native_session` after saving
+every headless document to release the owned worker while keeping metadata usable. Release
+compares fresh document revisions, labels and saved file hashes, requires no active transaction
+or unresolved receipt, then verifies natural exit through the original process handle, drained
+readers and an empty retained job before releasing capacity and restoring the metadata memory
+reservation. Busy, dirty, unknown or failed drains retain ownership; no forced stop is used.
+The next native call starts lazily. Live release only detaches, leaving the user GUI and its
+documents open. Other native calls return busy before dispatch; there is no waiting work queue.
 Save work before closing the owning connection. Failed backend cleanup retains the lease;
 process death releases its OS lock without reconciling uncertain native effects.
 Each native connection allows one active request and no automatic replay. Mutations have durable

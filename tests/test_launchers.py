@@ -129,6 +129,6 @@ def test_setup_refuses_unreviewed_framework_before_environment_creation(tmp_path
     assert (
         "trusted SHA-256" in result.stderr
         if case == "wrong-hash"
-        else "0.20.0 wheel" in result.stderr
+        else "26.1103.174507 wheel" in result.stderr
     ), result.stderr
     assert not (checkout / ".venv").exists() and not (checkout / ".local").exists()

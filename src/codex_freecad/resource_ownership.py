@@ -17,10 +17,10 @@ def create_owner(registry=None):
         from .metadata_registry import AppResourceLedger
     except ImportError as exc:
         raise RuntimeError(
-            "Managed FreeCAD requires the verified shared framework 0.20 runtime"
+            "Managed FreeCAD requires the verified shared framework 26.1103.174507 runtime"
         ) from exc
-    if framework_version != "0.20.0":
-        raise RuntimeError("Managed FreeCAD requires the exact verified framework 0.20.0")
+    if framework_version != "26.1103.174507":
+        raise RuntimeError("Managed FreeCAD requires the exact verified framework 26.1103.174507")
     from .windows_identity import AppProcessDriver
 
     return AppResourceLedger(registry, driver=AppProcessDriver(), max_active_per_app=32).owner(

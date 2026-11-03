@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 26.1103.180000
+
+- Adopt verified universal-codex-tools 26.1103.174507 with coherent wheel/hash,
+  installer and version guards; retain MCP 2.3.0 and the existing JSON ledger.
+- Add `release_native_session`: save-bound headless release after original-handle
+  natural exit, reader drain and empty-job verification. Keep metadata connected,
+  restore its original memory reservation and start later native work lazily.
+  Busy, dirty or uncertain work retains ownership. Live release is detach-only.
+- Drop completed native worker request/result and reader-line references while idle.
+
+
 ### 26.1028.90626 — source-review candidate
 
 - Put new frontend session and generation records in one fixed, source-bound

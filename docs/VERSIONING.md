@@ -16,7 +16,7 @@ The fully padded display form is retained for humans. Python package metadata, w
 
 This Python application has no .NET binaries. The four-part compatibility mapping is `YY.MMDD.HHmm.ss`, with numeric components below 65535; helper tests do not establish assembly loading or .NET runtime acceptance. A .NET consumer should retain the full display identity in product/informational metadata.
 
-Framework `universal-codex-tools==0.20.0` and MCP `2.3.0` are independently reviewed dependency pins. They are unchanged by application stamping. Framework status retains its existing `version` field; application status adds `app_version` and `app_package_version`. Manager component values use canonical package identities, with the padded application version in its message. Plugin identity remains `freecad-modeling@freecad-development`.
+Framework `universal-codex-tools==26.1103.174507` and MCP `2.3.0` are independently reviewed dependency pins. They are unchanged by application stamping. Framework status retains its existing `version` field; application status adds `app_version` and `app_package_version`. Manager component values use canonical package identities, with the padded application version in its message. Plugin identity remains `freecad-modeling@freecad-development`.
 
 ## Choose a checkpoint explicitly
 

@@ -239,7 +239,7 @@ def publish(
         "deployment": str(deployment),
         "state": str(state),
         "plugin": str(plugin),
-        "framework": "0.20.0",
+        "framework": "26.1103.174507",
         "app_version": __version__,
         "app_package_version": __package_version__,
         "protocol_mode": protocol_mode,

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-freecad"
-version = "26.1103.112505"
+version = "26.1103.180000"
 description = "Local MCP tools for live and headless FreeCAD modeling."
 requires-python = ">=3.11"
 dependencies = ["mcp==2.3.0"]
@@ -12,7 +12,7 @@ dependencies = ["mcp==2.3.0"]
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "ruff>=0.17,<0.18", "tzdata; sys_platform == 'win32'"]
 api = ["openai>=2,<3"]
-managed = ["universal-codex-tools==0.20.0", "pywin32==312; sys_platform == 'win32'"]
+managed = ["universal-codex-tools==26.1103.174507", "pywin32==312; sys_platform == 'win32'"]
 
 [project.scripts]
 codex-freecad = "codex_freecad.server:main"

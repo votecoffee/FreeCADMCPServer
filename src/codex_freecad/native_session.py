@@ -69,6 +69,7 @@ class NativeClient:
         self.closed = False
         self.uncertain = False
         self.validated = False
+        self.ever_validated = False
         self.binding_check = binding_check
         # Use the same shared-state slot as earlier releases, but acquire it only
         # before native dispatch. A metadata-only chat owns no native capacity.
@@ -76,6 +77,8 @@ class NativeClient:
         self.native_admitted = False
         self.memory_policy_uncertain = False
         self.targets, self.revisions = {}, {}
+        self.saved_documents = {}
+        self.release_uncertain = False
         # Every connection has its own receipt generation; old uncertainty remains.
         self.generation = uuid.uuid4().hex
         self.journal = self.state / "native-receipts" / self.generation
@@ -180,6 +183,10 @@ class NativeClient:
             raise NativePolicyError("Native request capacity reached; wait for the active request")
         receipt = None
         try:
+            if self.release_uncertain:
+                raise NativePolicyError(
+                    "Native release is uncertain; preserve the owning connection"
+                )
             if self.memory_policy_uncertain:
                 raise NativePolicyError(
                     "Native memory admission is uncertain; close this connection without replay"
@@ -223,7 +230,7 @@ class NativeClient:
                     or status.get("mode") != self.mode
                 ):
                     raise CadError("Native backend differs from this reviewed package/mode")
-                self.validated = True
+                self.validated = self.ever_validated = True
             self._guards(method, params)
             if method in WRITES:
                 from universal_tools.resources import durable_json
@@ -262,6 +269,13 @@ class NativeClient:
                 if method in {"save_document", "export_model"}:
                     target = self.workspace.path(params["path"], SUFFIXES)
                     self.targets[str(target)] = digest(target)
+                if method == "save_document" and isinstance(result, dict):
+                    saved = result.get("saved_document")
+                    if saved:
+                        self.saved_documents[saved["name"]] = {
+                            "snapshot": saved,
+                            "sha256": self.targets[str(target)],
+                        }
                 if isinstance(result, dict):
                     result = {**result, "native_receipt": receipt}
             return result
@@ -275,12 +289,68 @@ class NativeClient:
         finally:
             self.lock.release()
 
+    def release(self):
+        """Release owned idle RAM without disconnecting metadata or discarding work."""
+        if not self.lock.acquire(blocking=False):
+            raise NativePolicyError("Native operation still active; release refused")
+        try:
+            if (
+                self.closed
+                or self.release_uncertain
+                or self.uncertain
+                or self.memory_policy_uncertain
+            ):
+                raise NativePolicyError(
+                    "Native session is closed or uncertain; preserve original work"
+                )
+            if self.receipt_summary()["state"] != "clear":
+                raise NativePolicyError("Native receipts unresolved; release refused")
+            if not self.native_admitted:
+                return {"released": True, "native_started": False}
+            if self.mode == "headless":
+                for snapshot in self.client.call("release_snapshot"):
+                    saved = self.saved_documents.get(snapshot["name"])
+                    if (
+                        not saved
+                        or saved["snapshot"] != snapshot
+                        or not snapshot["file"]
+                        or digest(self._reviewed_path(snapshot["file"])) != saved["sha256"]
+                    ):
+                        raise NativePolicyError("Save every current document before native release")
+            try:
+                if self.mode == "headless":
+                    self.client.release()
+                else:
+                    self.client.close()  # Attached GUI is detach-only; documents remain open.
+                from .process_lifetime import restore_metadata_memory_budget
+
+                restore_metadata_memory_budget()
+                self.native_slot.__exit__(None, None, None)
+            except BaseException:
+                self.release_uncertain = True
+                raise
+            self.native_admitted = self.validated = False
+            self.saved_documents.clear()
+            self.revisions.clear()
+            return {
+                "released": True,
+                "mode": self.mode,
+                "metadata_usable": True,
+                "resource": self.client.resource_status(),
+            }
+        finally:
+            self.lock.release()
+
     def close(self):
         # SDK closes its lifespan after in-flight calls. Refuse a racing teardown
         # rather than acknowledge cancellation or drop a native operation.
         if not self.lock.acquire(blocking=False):
             raise CadError("Native operation still active; teardown is not acknowledged")
         try:
+            if self.release_uncertain:
+                raise NativePolicyError(
+                    "Native drain uncertain; retain original ownership and receipts"
+                )
             if not self.closed:
                 self.client.close()
                 # Never release capacity until owned-backend cleanup succeeds.
@@ -298,4 +368,5 @@ class NativeClient:
             "admission": "one active request; no waiting queue",
             "native_admitted": self.native_admitted,
             "memory_policy_uncertain": self.memory_policy_uncertain,
+            "release_uncertain": self.release_uncertain,
         }

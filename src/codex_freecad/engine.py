@@ -278,6 +278,7 @@ class Engine:
             "describe_capability",
             "run_query",
             "reload_extensions",
+            "release_snapshot",
         }
         if method not in methods:
             raise CadError("Unsupported method: " + str(method))
@@ -998,6 +999,21 @@ class Engine:
         doc.recompute()
         return self.inspect_document(document)
 
+    def release_snapshot(self):
+        """Fresh persistent document states; called only by the native lifecycle adapter."""
+        result = []
+        for doc in self.app.listDocuments().values():
+            self.require_idle(doc, "releasing the native session")
+            result.append(
+                {
+                    "name": doc.Name,
+                    "label": doc.Label,
+                    "file": doc.FileName,
+                    "revision": self.revision(doc),
+                }
+            )
+        return result
+
     def save_document(self, document, path, overwrite=False, expected_target_sha256=None):
         doc = self.document(document)
         self.require_idle(doc, "saving")
@@ -1006,7 +1022,15 @@ class Engine:
         )
         doc.recompute()
         doc.saveAs(str(target))
-        return file_result(target, backup)
+        return dict(
+            file_result(target, backup),
+            saved_document={
+                "name": doc.Name,
+                "label": doc.Label,
+                "file": doc.FileName,
+                "revision": self.revision(doc),
+            },
+        )
 
     def export_model(self, document, objects, path, overwrite=False, expected_target_sha256=None):
         doc = self.document(document)

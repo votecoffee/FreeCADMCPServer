@@ -8,7 +8,7 @@ Bundled capability schemas are static references. Handlers are never imported or
 
 ## Prepare a candidate
 
-Build the application wheel from committed source. Assemble a separate, audited runtime from that wheel, the reviewed framework `0.20.0`, MCP `2.3.0` and the exact dependency snapshot in `framework-host/requirements.lock`. Preserve wheel hashes and source/RECORD checks. Use a fresh local directory, without editable installations, symlinks, junctions or bytecode caches.
+Build the application wheel from committed source. Assemble a separate, audited runtime from that wheel, the reviewed framework `26.1103.174507`, MCP `2.3.0` and the exact dependency snapshot in `framework-host/requirements.lock`. Preserve wheel hashes and source/RECORD checks. Use a fresh local directory, without editable installations, symlinks, junctions or bytecode caches.
 
 Generate a separate connection, using existing workspace and runtime directories:
 

@@ -289,7 +289,7 @@ def test_native_static_candidate_uses_fixed_entry_and_no_live_state(tmp_path):
     for name, version in {
         "codex_freecad": __package_version__,
         "mcp": "2.3.0",
-        "universal_codex_tools": "0.20.0",
+        "universal_codex_tools": "26.1103.174507",
     }.items():
         metadata = runtime / f"{name}-{version}.dist-info"
         metadata.mkdir()

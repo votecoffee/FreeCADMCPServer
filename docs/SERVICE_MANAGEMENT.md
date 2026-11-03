@@ -3,7 +3,7 @@
 ## Standalone stable profile
 
 Normal installation uses the [app-owned stable entry](STABLE_LAUNCHER.md), framework
-0.20.0 and SDK 2.3.0. Each surviving standalone frontend registers its actual owner
+26.1103.174507 and SDK 2.3.0. Each surviving standalone frontend registers its actual owner
 generation. Native management reports the MCP frontend, held native lease and
 whether its backend was validated; metadata availability does not prove CAD health.
 Unresolved or unreadable native receipt history reports degraded and blocks new
@@ -31,7 +31,7 @@ host acceptance remains separate from launch/process fixtures. The sections belo
 describe the **experimental framework host and its historical acceptance limits**;
 their eight/32-process budgets are not the normal standalone native profile.
 
-The app-owned framework host registers with the optional Windows MCP Service Manager through framework 0.20.0. It retains FreeCAD's standalone plugin and connection; it does not register with a universal broker. Install the shared manager separately once if wanted. FreeCAD setup never installs or launches another manager.
+The app-owned framework host registers with the optional Windows MCP Service Manager through framework 26.1103.174507. It retains FreeCAD's standalone plugin and connection; it does not register with a universal broker. Install the shared manager separately once if wanted. FreeCAD setup never installs or launches another manager.
 
 Only the owning host registers. Chat proxies and CAD backend workers do not create service rows. The canonical plugin association is `freecad-modeling@freecad-development`; each host process receives a fresh random instance ID. The framework uses the Windows user's Local AppData known folder and the private `CodexMCPManager/Registry` directory, independently of host-specific `LOCALAPPDATA` overrides. `--management-registry PATH` selects a separate registry for isolated tests.
 

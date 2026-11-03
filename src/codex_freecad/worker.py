@@ -27,7 +27,7 @@ def main():
         return
     emit({"ready": True, "status": engine.status()})
     for line in sys.stdin:
-        request = None
+        request = result = None
         try:
             request = json.loads(line)
             if request.get("method") == "shutdown":
@@ -41,6 +41,8 @@ def main():
                     "error": {"type": type(exc).__name__, "message": str(exc)},
                 }
             )
+        finally:
+            request = result = line = None  # Release completed args/geometry replies while idle.
 
 
 # FreeCADCmd imports a .py script with its stem as __name__.

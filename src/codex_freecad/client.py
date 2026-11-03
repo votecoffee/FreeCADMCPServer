@@ -99,11 +99,13 @@ class HeadlessClient:
             if replies and PREFIX in line:
                 try:
                     response_queue.put(json.loads(line.split(PREFIX, 1)[1]))
+                    line = ""  # Do not retain a completed large reply while idle.
                     continue
                 except ValueError:
                     pass
             self.diagnostics.append(line.rstrip()[-1000:])
             self.diagnostics[:] = self.diagnostics[-30:]
+            line = ""
         if replies:
             response_queue.put({"error": {"message": "FreeCAD worker exited"}})
 
@@ -214,6 +216,37 @@ class HeadlessClient:
                 self.close()
                 raise CadError("FreeCAD response did not match the request; restart the MCP server")
             return response["result"]
+
+    def release(self):
+        """Graceful-only owned shutdown; uncertainty retains handles and admission."""
+        if not self.lock.acquire(blocking=False):
+            raise CadError("Native transport still active; release refused")
+        try:
+            process = self.process
+            if process is None:
+                return
+            if self.failed:
+                raise CadError("Native transport uncertain; release refused")
+            self.failed = True  # Freeze dispatch until every drain check succeeds.
+            process.stdin.write('{"method":"shutdown"}\n')
+            process.stdin.flush()
+            process.stdin.close()
+            process.wait(timeout=5)
+            deadline = time.monotonic() + 2
+            for reader, _ in self.readers:
+                reader.join(timeout=max(0, deadline - time.monotonic()))
+            if any(reader.is_alive() for reader, _ in self.readers):
+                raise CadError("Native readers have not drained; retain owning connection")
+            process.verify_drained()
+            process.close_owned_tree()
+            self.last_resource = {**process.identity, "reader_cleanup": "closed"}
+            for stream in (process.stdin, process.stdout, process.stderr):
+                stream.close()
+            self.process, self.readers = None, []
+            self.responses = queue.Queue()
+            self.failed = False
+        finally:
+            self.lock.release()
 
     def close(self):
         process = self.process

@@ -17,6 +17,7 @@ COMPAT_METADATA_CONNECTIONS = 16
 METADATA_MEMORY_BYTES = 128 * 1024 * 1024
 EXPANDED_METADATA_MEMORY_BYTES = 96 * 1024 * 1024
 _metadata_memory = False
+_metadata_memory_limit = None
 
 
 def metadata_slot_memory(index):
@@ -359,7 +360,7 @@ def _set_metadata_memory(limit):
 
 
 def start_metadata_memory_budget(limit=METADATA_MEMORY_BYTES):
-    global _metadata_memory
+    global _metadata_memory, _metadata_memory_limit
     if type(limit) is not int or limit not in {
         METADATA_MEMORY_BYTES,
         EXPANDED_METADATA_MEMORY_BYTES,
@@ -368,6 +369,7 @@ def start_metadata_memory_budget(limit=METADATA_MEMORY_BYTES):
     if os.name == "nt" and _jobs:
         _set_metadata_memory(limit)
         _metadata_memory = True
+        _metadata_memory_limit = limit
 
 
 def admit_native_memory():
@@ -380,6 +382,14 @@ def admit_native_memory():
     if _metadata_memory:
         _set_metadata_memory(None)
         _metadata_memory = False
+
+
+def restore_metadata_memory_budget():
+    """Restore this frontend's original reservation only after verified native drain."""
+    global _metadata_memory
+    if _metadata_memory_limit is not None and not _metadata_memory:
+        _set_metadata_memory(_metadata_memory_limit)
+        _metadata_memory = True
 
 
 def _make_job(api, limit):

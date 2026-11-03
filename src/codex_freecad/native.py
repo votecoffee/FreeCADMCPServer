@@ -74,6 +74,7 @@ def native_session(client, state, registry):
                 return ManagedStatus(
                     state="degraded"
                     if client.uncertain
+                    or client.release_uncertain
                     or receipts["state"] != "clear"
                     or generation["inventory"] != "observed-job-membership"
                     else "busy"
@@ -115,7 +116,7 @@ def native_session(client, state, registry):
                 "state": "closed",
                 "metadata_final": {
                     "policy": 1,
-                    "native_validated": client.validated,
+                    "native_validated": getattr(client, "ever_validated", client.validated),
                     "uncertain": client.uncertain,
                     "memory_uncertain": client.memory_policy_uncertain,
                 },
@@ -153,7 +154,7 @@ def main():
     args = parser.parse_args()
     from .client import HeadlessClient, LiveClient
     from .offline_interpreter import inherited_stdio, require_windowless_root
-    from .server import READ, create_server
+    from .server import READ, WRITE, create_server
 
     require_windowless_root()
     inherited_stdio()
@@ -190,6 +191,22 @@ def main():
         except NativePolicyError as exc:
             raise ToolError(str(exc)) from exc
 
+    @server.tool(annotations=WRITE)
+    def release_native_session() -> dict:
+        """Release saved idle headless work after verified graceful drain; live mode only detaches.
+
+        Save every headless document first. Metadata remains usable; next native call starts lazily.
+        Busy, dirty or uncertain sessions retain ownership and capacity. No process is force-stopped.
+        """
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from .native_session import NativePolicyError
+
+        try:
+            return client.release()
+        except NativePolicyError as exc:
+            raise ToolError(str(exc)) from exc
+
     @server.tool(annotations=READ)
     def get_native_workflow() -> dict:
         """Read the fixed native profile guide and its SHA-256 before modeling."""
@@ -213,6 +230,8 @@ def main():
                 "native_admitted": client.native_admitted,
                 "memory_policy_uncertain": client.memory_policy_uncertain,
                 "backend_validated": client.validated,
+                "native_ever_validated": client.ever_validated,
+                "release_uncertain": client.release_uncertain,
             },
         }
 

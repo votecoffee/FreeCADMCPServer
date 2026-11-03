@@ -13,7 +13,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 MAX_JSON = 8 * 1024 * 1024
-PINS = {"mcp": "2.3.0", "universal-codex-tools": "0.20.0"}
+PINS = {"mcp": "2.3.0", "universal-codex-tools": "26.1103.174507"}
 
 
 def sha256(path):

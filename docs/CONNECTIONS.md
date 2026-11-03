@@ -4,7 +4,7 @@ FreeCAD owns its standalone MCP server, Codex plugin and native skill. The share
 framework and optional separate Windows manager come from
 [CodexMCPBroker](https://github.com/votecoffee/CodexMCPBroker). Installing that
 manager does not install this server, migrate models, or introduce a universal
-plugin/broker route. Framework **0.20.0** and SDK **2.3.0** remain independently pinned.
+plugin/broker route. Framework **26.1103.174507** and SDK **2.3.0** remain independently pinned.
 
 ## Installed route
 

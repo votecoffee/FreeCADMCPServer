@@ -45,7 +45,7 @@ def generate(workspace, output, runtime, *, python=None, state=None, registry=No
     expected = {
         "codex-freecad": __package_version__,
         "mcp": "2.3.0",
-        "universal-codex-tools": "0.20.0",
+        "universal-codex-tools": "26.1103.174507",
     }
     if any(versions.get(name) != value for name, value in expected.items()):
         raise ValueError("Offline runtime must contain the checkpoint and exact reviewed pins")

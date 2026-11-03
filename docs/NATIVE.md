@@ -1,5 +1,17 @@
 # Standalone native preparation
 
+## Releasing native memory
+
+Call `release_native_session` after explicitly saving every open headless document.
+It compares fresh document state and saved file hashes, then requests graceful
+shutdown and verifies the original worker exit, reader drain and empty owned job.
+Only then does it release native admission and restore the frontend metadata
+memory reservation. Metadata stays connected; the next native call starts lazily.
+Unsaved, changed, busy or uncertain work refuses release. No force termination is
+part of this command. Live mode only detaches; the user GUI and documents stay open.
+Opened documents must also be explicitly saved before headless release.
+
+
 Normal Windows installation now uses the [app-owned stable launcher](STABLE_LAUNCHER.md)
 through `Install.cmd`. The candidate generator below remains a review/preparation tool;
 publishing a production plugin requires the retained stable entry and cwd.
@@ -11,7 +23,7 @@ it does not start or terminate a user GUI. Source and package preparation are no
 
 ## Prepare a candidate
 
-Build a clean committed backend wheel and extract the reviewed exact backend, framework 0.20.0,
+Build a clean committed backend wheel and extract the reviewed exact backend, framework 26.1103.174507,
 MCP 2.3.0 and other pinned dependencies into an immutable runtime, with wheel RECORD verification.
 Use a fresh output directory and an existing disposable workspace:
 

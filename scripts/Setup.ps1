@@ -29,8 +29,8 @@ if ($FrameworkWheel) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $wheelArchive = [IO.Compression.ZipFile]::OpenRead($FrameworkWheel)
     try {
-        $metadataEntry = @($wheelArchive.Entries | Where-Object { $_.FullName -eq 'universal_codex_tools-0.20.0.dist-info/METADATA' })
-        if ($metadataEntry.Count -ne 1) { throw 'Expected the reviewed universal-codex-tools 0.20.0 wheel.' }
+        $metadataEntry = @($wheelArchive.Entries | Where-Object { $_.FullName -eq 'universal_codex_tools-26.1103.174507.dist-info/METADATA' })
+        if ($metadataEntry.Count -ne 1) { throw 'Expected the reviewed universal-codex-tools 26.1103.174507 wheel.' }
         $reader = New-Object IO.StreamReader($metadataEntry[0].Open())
         try { $metadata = $reader.ReadToEnd().Replace("`r`n", "`n") } finally { $reader.Dispose() }
         if ($metadata -notmatch '(?m)^Name: universal-codex-tools$' -or $metadata -notmatch '(?m)^Version: 0\.20\.0$') {

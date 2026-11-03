@@ -1,7 +1,7 @@
 # Stable standalone launch and recovery
 
 The Windows installer retains FreeCAD's standalone MCP server, plugin and native
-skill. The framework stays at **0.20.0** and the SDK at **2.3.0**. The optional
+skill. The framework stays at **26.1103.174507** and the SDK at **2.3.0**. The optional
 [CodexMCPBroker manager](https://github.com/votecoffee/CodexMCPBroker) is a separate
 Windows application, not a broker route or a universal plugin. Launcher work does
 not add framework features or broaden accepted native/GUI scope.

@@ -131,7 +131,7 @@ def test_committed_manifests_and_package_mirrors_share_one_checkpoint():
 def test_generated_direct_and_host_plugins_use_canonical_versions_with_fixed_display(tmp_path):
     generate(tmp_path / "models", tmp_path / "direct")
     result = publish(tmp_path / "models", tmp_path / "host", sys.executable)
-    assert result["app_version"] == __version__ and result["framework"] == "0.20.0"
+    assert result["app_version"] == __version__ and result["framework"] == "26.1103.174507"
     for root in (tmp_path / "direct/plugin", Path(result["plugin"])):
         manifest = json.loads((root / ".codex-plugin/plugin.json").read_bytes())
         release = json.loads((root / "release.json").read_bytes())
@@ -143,7 +143,7 @@ def test_generated_direct_and_host_plugins_use_canonical_versions_with_fixed_dis
 
 
 def test_mcp_server_info_uses_app_version_without_constructing_a_server():
-    server = SimpleNamespace(_lowlevel_server=SimpleNamespace(version="0.20.0"))
+    server = SimpleNamespace(_lowlevel_server=SimpleNamespace(version="26.1103.174507"))
     assert apply_mcp_identity(server) is server
     assert server._lowlevel_server.version == __version__
 

@@ -25,7 +25,7 @@ Usage: Install-and-Run.cmd [options]
   -FreeCADCmd PATH      Explicit headless executable (hashed, never run by installation)
   -BridgeDescriptor PATH  Explicit existing live bridge; no GUI starts
   -Wheelhouse PATH      Reuse reviewed wheels without downloading
-  -FrameworkWheel PATH  Reviewed framework 0.20.0 wheel for a fresh installation
+  -FrameworkWheel PATH  Reviewed framework 26.1103.174507 wheel for a fresh installation
   -FrameworkSha256 HASH  Trusted wheel hash (must also match the reviewed runtime lock)
   -Integration standalone|none  Install own plugin, or prepare selection only
   -NoStartMenuShortcut  Skip the installed-status shortcut

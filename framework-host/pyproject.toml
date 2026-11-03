@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freecad-mcp-host"
-version = "26.1103.112505"
+version = "26.1103.180000"
 description = "Experimental app-owned stable MCP host for FreeCADMCPServer"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["universal-codex-tools==0.20.0", "mcp==2.3.0"]
+dependencies = ["universal-codex-tools==26.1103.174507", "mcp==2.3.0"]
 
 [project.scripts]
 freecad-mcp-host = "freecad_mcp_host.__main__:main"

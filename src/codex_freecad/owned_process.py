@@ -25,6 +25,54 @@ class OwnedProcess:
     def __getattr__(self, name):
         return getattr(self.process, name)
 
+    def verify_drained(self):
+        """Prove natural exit and empty membership using original retained handles."""
+        from ctypes import wintypes as w
+
+        if self.job is None or self.api is None:
+            raise OSError("Owned job membership is unassessed; retain native capacity")
+        if (
+            _creation_time(self.api, int(self.process._handle))
+            != self.identity["creation_filetime"]
+        ):
+            raise OSError("Original worker creation identity differs")
+        if self.process.poll() != 0:
+            raise OSError("Original worker has not acknowledged a clean exit")
+
+        class Accounting(ctypes.Structure):
+            _fields_ = [
+                ("user", ctypes.c_longlong),
+                ("kernel", ctypes.c_longlong),
+                ("period_user", ctypes.c_longlong),
+                ("period_kernel", ctypes.c_longlong),
+                ("faults", w.DWORD),
+                ("total", w.DWORD),
+                ("active", w.DWORD),
+                ("terminated", w.DWORD),
+            ]
+
+        self.api.QueryInformationJobObject.argtypes = [
+            w.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            w.DWORD,
+            ctypes.POINTER(w.DWORD),
+        ]
+        self.api.QueryInformationJobObject.restype = w.BOOL
+        info = Accounting()
+        if not self.api.QueryInformationJobObject(
+            self.job, 1, ctypes.byref(info), ctypes.sizeof(info), None
+        ):
+            raise OSError("Owned job departure could not be verified")
+        if info.active or info.terminated:
+            raise OSError("Owned job is not naturally drained; retain native capacity")
+        self.identity["verified_drain"] = {
+            "exit_code": 0,
+            "total": info.total,
+            "active": info.active,
+            "terminated": info.terminated,
+        }
+
     def close_owned_tree(self):
         if self.job is not None:
             # Only this worker's retained job handle. No PID-based process-tree killing.
