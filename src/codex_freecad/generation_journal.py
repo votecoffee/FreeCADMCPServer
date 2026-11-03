@@ -12,7 +12,12 @@ import time
 import uuid
 from pathlib import Path
 
-from .metadata_history import history_root, prepare_history, read_generation
+from .metadata_history import (
+    history_root,
+    metadata_retention_contract,
+    prepare_history,
+    read_generation,
+)
 from .process_lifetime import ProcessSlots, process_tree_snapshot
 
 
@@ -34,6 +39,7 @@ class GenerationJournal:
             "actors": [],
             "inventory": "pending",
             "observation_policy": "retained job members; bounded samples, not a kernel event history",
+            "metadata_retention": metadata_retention_contract(),
         }
         from .offline_session import connection_admission
 

@@ -37,6 +37,13 @@ Existing connections retain their leases and count in the same pool during updat
 four-slot legacy generations retain their original policies and are reported separately. See the
 [connection development and capacity guide](docs/CONNECTION_READINESS.md) for limits and proof requirements.
 
+New metadata-only sessions carry an explicit retention contract. At the history bound,
+the server can archive an exact departed supervisor's stateless records while preserving
+their original active/unknown outcomes. Native-used, referenced, uncertain and live
+records remain protected. A reviewed, hash-bound bootstrap allowlist supports the
+specific older release documented in the connection guide; older records are never
+adopted automatically.
+
 New frontends use one fixed `frontend-history-v1` namespace for session and
 generation records. Existing histories stay intact, with recovery lookup across
 both locations. Native receipts, resources, workspace and capacity locks keep

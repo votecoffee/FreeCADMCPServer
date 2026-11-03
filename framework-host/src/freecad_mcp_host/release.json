@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "application_id": "freecad-mcp-server",
-  "display_version": "26.1028.090626",
-  "package_version": "26.1028.90626",
-  "assembly_file_version": "26.1028.906.26",
+  "display_version": "26.1103.112505",
+  "package_version": "26.1103.112505",
+  "assembly_file_version": "26.1103.1125.5",
   "timezone": "America/New_York",
-  "stamped_at": "2026-10-28T09:06:26-04:00",
-  "stamped_utc": "2026-10-28T13:06:26Z"
+  "stamped_at": "2026-11-03T11:25:05-05:00",
+  "stamped_utc": "2026-11-03T16:25:05Z"
 }

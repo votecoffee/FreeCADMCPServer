@@ -97,14 +97,63 @@ Both legacy and current history directories have a 256-JSON-record bound each;
 the fixed migration permits at most 512 JSON rows of each kind across the two
 locations, without increasing the admission bound of either namespace. Before
 publishing a new generation at the current namespace's bound,
-the history-admission lock and original resource-ledger lock cover a bounded
-archive transaction. At most 16 matching pairs are eligible: both records must
-be closed, schema-valid headless metadata, with only the original supervisor ever
+the history-admission lock, original recovery fence and resource-ledger/publication
+locks cover a bounded archive transaction. At most 16 matching pairs are eligible.
+The original closed-session policy requires closed, schema-valid headless metadata,
+with only the original supervisor ever
 observed, a verified four-process job inventory, no native receipt directory and
 no resource owner/process/member references, including terminal and other-app
 references. The exact owner must now be absent or a different process generation.
-Unknown, active, live-bridge, native-used, dirty, invalid or unverifiable records
-stay untouched. No process or resource is released by this policy.
+Unknown, live-bridge, native-used, dirty, invalid or unverifiable records stay
+untouched. No process or resource is released by this policy.
+
+New generations also publish a version-bound `metadata_retention` contract.
+An abandoned active pair is eligible only under that exact contract, with matching
+host and actual interpreter file identity, the original 48-slot/5 GiB metadata pool
+and slot-specific memory policy, and a complete root-only job/journal observation.
+The proof additionally relies on durable native launch intent being saved before
+creation and child binding/journaling before resume. It is not based solely on the
+last sample. Full resource references include unbound, terminal and other-app
+records; partial or malformed resource/registration inventories block archival.
+Original active records and unknown physical/native outcomes are retained byte for
+byte. Absence or PID reuse never creates a successful exit or native-final marker.
+
+An explicit one-time compatibility allowlist can bootstrap history already full
+of release `26.1028.090626`, source commit
+`b6b577b8f45ba57ce8a17b1202375a7c0f183a19`. It belongs at
+`frontend-history-v1/retention-bootstrap-v1.json` beneath the original native state.
+This is reviewed installation data, not an automatic scan/adoption endpoint.
+Preparation must verify that historical source contract and image, inspect complete
+original reference tables under the same history/recovery/publication fences, and
+exclude every protected, unknown, live, native-used or otherwise unverifiable owner.
+The allowlist uses this exact schema:
+
+```json
+{
+  "schema_version": 1,
+  "native_state_root": "ABSOLUTE_ORIGINAL_STATE",
+  "registry_root": "ABSOLUTE_ORIGINAL_REGISTRY",
+  "source_commit": "b6b577b8f45ba57ce8a17b1202375a7c0f183a19",
+  "legacy_display_version": "26.1028.090626",
+  "protected_owners": ["32_LOWERCASE_HEX_OWNER_ID"],
+  "pairs": {
+    "32_LOWERCASE_HEX_APPROVED_OWNER_ID": {
+      "native_sha256": "64_LOWERCASE_HEX_SHA256",
+      "generation_sha256": "64_LOWERCASE_HEX_SHA256"
+    }
+  }
+}
+```
+
+Use real hashes and identities in place of the descriptive placeholders. Only
+owner/system may own or access the approval. A protected owner cannot appear in
+`pairs`. Every listed pair still passes all current stateless, receipt, reference,
+image and exact-generation checks; changed bytes are ineligible. Unlisted old
+records remain protected even if their owners later disappear. The app rechecks
+the allowlist revision before publication and commit. There is no permission to
+change original outcomes, replay work, require live metadata peers to exit, or
+repeat a manual zero-occupancy archival loop. After approved bootstrap pairs free
+space, new contracted generations support the same bounded automatic retention.
 
 Legacy eligibility is limited to the reviewed before-resume inventory/claim
 implementations in 26.1024.101538 and 26.1026.150856. New sessions publish policy-1

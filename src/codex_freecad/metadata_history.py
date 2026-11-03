@@ -1,4 +1,4 @@
-"""Archive closed stateless discovery history; never clean up processes or native work."""
+"""Retain stateless discovery history without inferring exits or native outcomes."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ import os
 import re
 import stat
 import uuid
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from .private_directories import _open_directory, ensure_private
@@ -44,6 +44,62 @@ _JOB_KEYS = {
     "shared_last_owner_cleanup",
     "memory",
 }
+
+
+def metadata_retention_contract():
+    """Opt in only new source-contract generations; never adopt historical UNKNOWN rows."""
+    from . import __version__
+
+    return {"policy": 1, "version": __version__}
+
+
+def _contract(generation):
+    value = generation.get("metadata_retention")
+    return (
+        isinstance(value, dict)
+        and type(value.get("policy")) is int
+        and value == metadata_retention_contract()
+    )
+
+
+def _suppress_access(handle):
+    """Suppress this retained handle's access updates; never reset an existing timestamp."""
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.SetFileTime.argtypes = [w.HANDLE, c.c_void_p, c.c_void_p, c.c_void_p]
+    kernel.SetFileTime.restype = w.BOOL
+    never = c.c_uint64(0xFFFFFFFFFFFFFFFF)
+    if not kernel.SetFileTime(int(handle), None, c.byref(never), None):
+        raise c.WinError(c.get_last_error())
+
+
+@contextmanager
+def _reading(path):
+    import msvcrt
+
+    import win32con
+    import win32file
+
+    handle = win32file.CreateFile(
+        str(path),
+        win32con.GENERIC_READ | win32con.READ_CONTROL | 0x100,  # FILE_WRITE_ATTRIBUTES
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+        None,
+        win32con.OPEN_EXISTING,
+        win32file.FILE_FLAG_OPEN_REPARSE_POINT,
+        None,
+    )
+    try:
+        _suppress_access(handle)
+        descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        handle.Close()
+        raise
+    handle.Detach()
+    with os.fdopen(descriptor, "rb") as stream:
+        yield stream
 
 
 def history_root(state):
@@ -143,7 +199,7 @@ def _read(path, limit):
         or attributes.st_nlink != 1
     ):
         raise ValueError("History record must be an ordinary single-link file")
-    with path.open("rb") as stream:
+    with _reading(path) as stream:
         if _stamp(os.fstat(stream.fileno())) != _stamp(attributes):
             raise ValueError("History file identity changed before reading")
         security = _security(stream)
@@ -177,7 +233,7 @@ def _move(path, destination, revision, limit):
 
     handle = win32file.CreateFile(
         str(path),
-        win32con.GENERIC_READ | win32con.DELETE | win32con.READ_CONTROL,
+        win32con.GENERIC_READ | win32con.DELETE | win32con.READ_CONTROL | 0x100,
         win32con.FILE_SHARE_READ,
         None,
         win32con.OPEN_EXISTING,
@@ -185,6 +241,7 @@ def _move(path, destination, revision, limit):
         None,
     )
     try:
+        _suppress_access(handle)
         descriptor = msvcrt.open_osfhandle(int(handle), os.O_RDONLY | os.O_BINARY)
     except BaseException:
         handle.Close()
@@ -241,12 +298,15 @@ def _paths(folder):
     return sorted(result, key=lambda path: path.name)
 
 
-def _eligible(native, generation, records, driver, state):
+def _eligible(native, generation, records, driver, state, *, owner=None, compatible=False):
     from universal_tools.resources import ProcessIdentity
 
     if (
         not _NATIVE_KEYS <= set(native) <= (_NATIVE_KEYS | {"metadata_final"})
-        or set(generation) != _GENERATION_KEYS
+        or set(generation)
+        != (
+            _GENERATION_KEYS | {"metadata_retention"} if _contract(generation) else _GENERATION_KEYS
+        )
         or not isinstance(native["version"], str)
         or len(native["version"]) > 64
     ):
@@ -256,15 +316,17 @@ def _eligible(native, generation, records, driver, state):
         return False
     if ProcessIdentity.model_validate(identity, strict=True).model_dump(mode="json") != identity:
         return False
+    departed = native.get("state") == "active"
+    lifecycle = "active" if departed else "closed"
     if (
         native.get("profile") != "direct-standalone-native"
         or native.get("mode") != "headless"
-        or native.get("state") != "closed"
+        or native.get("state") != lifecycle
         or type(generation["schema_version"]) is not int
         or generation["schema_version"] != 1
         or generation["owner_id"] != owner_id
         or generation["owner"] != identity
-        or generation["lifecycle"] != "closed"
+        or generation["lifecycle"] != lifecycle
         or generation["inventory"] != "observed-job-membership"
         or generation["observation_policy"] != _OBSERVATION
         or generation["actors"] != [identity]
@@ -272,7 +334,10 @@ def _eligible(native, generation, records, driver, state):
         or type(generation["observed_at"]) not in (int, float)
     ):
         return False
-    if "metadata_final" in native:
+    if departed:
+        if owner is None or not _departed_contract(native, generation, owner, state, compatible):
+            return False
+    elif "metadata_final" in native:
         final = native["metadata_final"]
         if (
             not isinstance(final, dict)
@@ -323,6 +388,173 @@ def _eligible(native, generation, records, driver, state):
     return driver.state(identity) in {"absent", "different"}  # Never an exit-code receipt.
 
 
+def _departed_contract(native, generation, owner, state, compatible=False):
+    """Durable launch intent and monotonic actors, not a last-sample exit inference."""
+    from .process_lifetime import metadata_slot_memory
+    from .windows_identity import same_image
+
+    if (
+        set(native) != _NATIVE_KEYS
+        or not (
+            (
+                _contract(generation)
+                and native["version"] == metadata_retention_contract()["version"]
+            )
+            or (
+                compatible
+                and native["version"] == "26.1028.090626"
+                and set(generation) == _GENERATION_KEYS
+            )
+        )
+        or generation["observed_at"] < 0
+        or native["owner"]["host_id"] != owner.identity.host_id
+        or not same_image(native["owner"]["executable"], owner.identity.executable)
+        or any(
+            os.path.lexists(state / name / (native["owner_id"] + ".json"))
+            for name in ("native-sessions", "process-generations")
+        )
+    ):
+        return False
+    admission, job = generation["connection_admission"], generation["current_job"]
+    if not isinstance(job, dict) or set(job) != _JOB_KEYS:
+        return False
+    memory = job["memory"]
+    slot = admission.get("slot")
+    if type(slot) is not int or not 0 <= slot < 48:
+        return False
+    limit = metadata_slot_memory(slot)
+    return (
+        admission.get("state") == "admitted"
+        and admission.get("pool") == str(state / "metadata-frontdoors-v2")
+        and type(admission.get("metadata_limit")) is int
+        and admission["metadata_limit"] == 48
+        and type(admission.get("native_limit")) is int
+        and admission["native_limit"] == 1
+        and type(admission.get("metadata_memory_limit_bytes")) is int
+        and admission["metadata_memory_limit_bytes"] == limit
+        and type(job["inventory_capacity"]) is int
+        and job["inventory_capacity"] == 32
+        and job["attached_gui_policy"] == "external-detach-only"
+        and job["durable_ledger"] == "framework-0.20-native-claims"
+        and job["shared_last_owner_cleanup"]
+        == "blocked-awaiting-complete-client-admission-and-drain-fence"
+        and isinstance(memory, dict)
+        and set(memory) == {"state", "limit_bytes", "peak_commit_bytes"}
+        and memory["state"] == "metadata-budget"
+        and type(memory["limit_bytes"]) is int
+        and memory["limit_bytes"] == limit
+        and type(memory["peak_commit_bytes"]) is int
+        and 0 <= memory["peak_commit_bytes"] <= limit
+    )
+
+
+def _references(ledger):
+    """Complete original reference table under the publication/ledger locks, including partials."""
+    from universal_tools.management import Registration
+    from universal_tools.resources import MAX_RESOURCES, ResourceRecord
+
+    guards, inventory = {}, {}
+    for folder, limit, model in (
+        (ledger.directory, MAX_RESOURCES, ResourceRecord),
+        (ledger.directory.parent / "instances", 4096, Registration),
+    ):
+        paths = sorted(folder.iterdir()) if folder.exists() else []
+        paths = [p for p in paths if not (folder == ledger.directory and p.name == "ledger.lock")]
+        if len(paths) > limit or any(
+            p.suffix != ".json" or (model is ResourceRecord and not _TOKEN.fullmatch(p.stem))
+            for p in paths
+        ):
+            raise ValueError("Incomplete resource/reference inventory; preserve without archival")
+        inventory[str(folder)] = [p.name for p in paths]
+        for path in paths:
+            raw, revision = _read(path, 32768)
+            record = model.model_validate(_json(raw), strict=True)
+            if model is ResourceRecord and record.resource_id != path.stem:
+                raise ValueError("Resource identity differs; preserve without archival")
+            guards[str(path)] = revision
+    return inventory, guards
+
+
+def _private_frontend(guards, state):
+    from .private_directories import _current_sid
+
+    expected = {(0, 19, 0x1F01FF, sid) for sid in (_current_sid(), "S-1-5-18")}
+    for path in (state, state / "native-sessions", state / "process-generations"):
+        baseline, valid = guards[path][1]
+        owner, protected, entries = baseline[1]
+        if not valid and not (owner == _current_sid() and not protected and entries == expected):
+            raise PermissionError(
+                "Departed metadata requires original private frontend directories"
+            )
+
+
+def _bootstrap(state, receipt_state, ledger):
+    """Explicit one-time, revision-bound compatibility; never automatically adopt old rows."""
+    path = state / "retention-bootstrap-v1.json"
+    if state != history_root(receipt_state) or not os.path.lexists(path):
+        return {}, None
+    raw, revision = _read(path, 128 * 1024)
+    import win32security
+
+    from .private_directories import _current_sid
+
+    descriptor = win32security.ConvertStringSecurityDescriptorToSecurityDescriptor(
+        revision["security"], win32security.SDDL_REVISION_1
+    )
+    acl = descriptor.GetSecurityDescriptorDacl()
+    entries = [] if acl is None else [acl.GetAce(i) for i in range(acl.GetAceCount())]
+    if (
+        win32security.ConvertSidToStringSid(descriptor.GetSecurityDescriptorOwner())
+        != _current_sid()
+        or len(entries) != 2
+        or any(
+            len(ace) != 3 or ace[0][0] != 0 or ace[0][1] not in {0, 3, 16, 19} or ace[1] != 0x1F01FF
+            for ace in entries
+        )
+        or {win32security.ConvertSidToStringSid(ace[2]) for ace in entries}
+        != {_current_sid(), "S-1-5-18"}
+    ):
+        raise PermissionError(
+            "Historical metadata bootstrap requires owner/system-only permissions"
+        )
+    value = _json(raw)
+    pairs, protected = value.get("pairs"), value.get("protected_owners")
+    if (
+        set(value)
+        != {
+            "schema_version",
+            "native_state_root",
+            "registry_root",
+            "source_commit",
+            "legacy_display_version",
+            "pairs",
+            "protected_owners",
+        }
+        or type(value["schema_version"]) is not int
+        or value["schema_version"] != 1
+        or value["native_state_root"] != str(receipt_state)
+        or value["registry_root"] != str(ledger.directory.parent)
+        or value["source_commit"] != "b6b577b8f45ba57ce8a17b1202375a7c0f183a19"
+        or value["legacy_display_version"] != "26.1028.090626"
+        or not isinstance(pairs, dict)
+        or not 1 <= len(pairs) <= HISTORY_LIMIT
+        or not isinstance(protected, list)
+        or len(protected) > HISTORY_LIMIT
+        or any(not isinstance(p, str) or not _TOKEN.fullmatch(p) for p in protected)
+        or len(set(protected)) != len(protected)
+        or set(protected).intersection(pairs)
+        or any(
+            not _TOKEN.fullmatch(key)
+            or not isinstance(row, dict)
+            or set(row) != {"native_sha256", "generation_sha256"}
+            or any(not isinstance(h, str) or not _HASH.fullmatch(h) for h in row.values())
+            for key, row in pairs.items()
+        )
+    ):
+        raise ValueError("Historical metadata bootstrap differs; preserve without adoption")
+    return pairs, (path, revision)
+
+
 def _index(root, state, receipt_state=None):
     value = _json(_read(root / "index.json", 128 * 1024)[0])
     entries = value.get("transactions")
@@ -367,21 +599,51 @@ def retain_closed_metadata_locked(owner, state, *, receipt_state=None):
     receipt_state = Path(receipt_state or state).absolute()
     if receipt_state != state and state != history_root(receipt_state):
         raise ValueError("History namespace differs from its original native state binding")
+    from .process_lifetime import ProcessSlots
+
     with ExitStack() as pins:
+        guards = {}
+        ledger_directory = getattr(owner.ledger, "directory", None)
         for path in [
             state,
             receipt_state,
             *(state / name for name in ("native-sessions", "process-generations")),
             receipt_state / "native-receipts",
+            receipt_state / "history-admission",
+            receipt_state / "recovery-admission",
+            *(
+                [ledger_directory.parent, ledger_directory, ledger_directory.parent / "instances"]
+                if ledger_directory is not None
+                else []
+            ),
         ]:
             if os.path.lexists(path):
                 pin = _open_directory(path, create=False)
                 pins.callback(pin.close)
-                pin.read()  # Ordinary retained handles, no ACL repair of existing history.
-        return _retain(owner, state, receipt_state)
+                guards[path] = (pin, pin.read())  # Ordinary ancestors retain their existing policy.
+        recovery_held = False
+        recovery_lock = receipt_state / "recovery-admission" / "frontend-0.lock"
+        if state == history_root(receipt_state) and os.path.lexists(recovery_lock):
+            attributes = recovery_lock.lstat()
+            if (
+                not stat.S_ISREG(attributes.st_mode)
+                or attributes.st_size < 1
+                or attributes.st_nlink != 1
+                or getattr(attributes, "st_file_attributes", 0) & 0x400
+            ):
+                raise ValueError("Recovery admission requires its original nonzero ordinary lock")
+            pins.enter_context(
+                ProcessSlots(receipt_state / "recovery-admission", limit=1, timeout=5)
+            )
+            recovery_held = True
+        try:
+            return _retain(owner, state, receipt_state, guards=guards, recovery_held=recovery_held)
+        finally:
+            if any(pin.read() != baseline for pin, baseline in guards.values()):
+                raise PermissionError("Metadata directory identity or owner/permissions changed")
 
 
-def _retain(owner, state, receipt_state):
+def _retain(owner, state, receipt_state, *, guards=None, recovery_held=False):
     from universal_tools.resources import durable_json
 
     root = state / "frontend-history-archive"
@@ -397,7 +659,9 @@ def _retain(owner, state, receipt_state):
         return 0
     with owner.ledger._locked():
         records = owner.ledger.records()  # Original lock; no release/reclassification.
+        approved, bootstrap_guard = _bootstrap(state, receipt_state, owner.ledger)
         candidates = []
+        departed = False
         for native_path in native_paths:
             if not _TOKEN.fullmatch(native_path.stem):
                 continue
@@ -406,10 +670,21 @@ def _retain(owner, state, receipt_state):
                 native_raw, native_revision = _read(native_path, 16 * 1024)
                 generation_raw, generation_revision = _read(generation_path, 256 * 1024)
                 native, generation = _json(native_raw), _json(generation_raw)
+                compatible = approved.get(native_path.stem) == {
+                    "native_sha256": native_revision["sha256"],
+                    "generation_sha256": generation_revision["sha256"],
+                }
                 if native.get("owner_id") != native_path.stem or not _eligible(
-                    native, generation, records, owner.ledger.driver, receipt_state
+                    native,
+                    generation,
+                    records,
+                    owner.ledger.driver,
+                    receipt_state,
+                    owner=owner if state == history_root(receipt_state) else None,
+                    compatible=compatible,
                 ):
                     continue
+                departed = departed or native["state"] == "active"
                 candidates.append(
                     (
                         native_path,
@@ -428,6 +703,18 @@ def _retain(owner, state, receipt_state):
             raise RuntimeError(
                 "Process generation history full; no source-final stateless metadata is eligible for archival"
             )
+        references = None
+        if departed:
+            if not guards or not recovery_held or not hasattr(owner.ledger, "directory"):
+                raise RuntimeError(
+                    "Departed metadata requires original directory and ledger guards"
+                )
+            _private_frontend(guards, state)
+            references = _references(owner.ledger)
+            if [r.model_dump(mode="json") for r in owner.ledger.records()] != [
+                r.model_dump(mode="json") for r in records
+            ]:
+                raise RuntimeError("Metadata resource references changed; preserve without retry")
         if index is None:
             ensure_private(root)
             if any(root.iterdir()):
@@ -450,6 +737,10 @@ def _retain(owner, state, receipt_state):
         if os.path.lexists(transaction):
             raise ValueError("Metadata archive identity collision")
         entry = {"id": identifier, "state": "pending"}
+        if references is not None and _references(owner.ledger) != references:
+            raise RuntimeError("Metadata references changed; preserve without retry")
+        if bootstrap_guard and _read(bootstrap_guard[0], 128 * 1024)[1] != bootstrap_guard[1]:
+            raise RuntimeError("Metadata bootstrap changed; preserve without retry")
         index["transactions"].append(entry)
         durable_json(root / "index.json", index)  # Intent precedes namespace/data changes.
         ensure_private(transaction)
@@ -462,6 +753,9 @@ def _retain(owner, state, receipt_state):
             "native_or_resource_operations": False,
         }
         for candidate in candidates:
+            if references is not None and bootstrap_guard:
+                if _read(bootstrap_guard[0], 128 * 1024)[1] != bootstrap_guard[1]:
+                    raise RuntimeError("Metadata bootstrap changed; preserve without retry")
             for path, raw, revision in (candidate[:3], candidate[3:]):
                 # A cross-directory Windows rename converts inherited security flags.
                 # Retain the original file beside its source under a non-JSON suffix;
@@ -470,6 +764,8 @@ def _retain(owner, state, receipt_state):
                 before = transaction / "before-images" / (path.parent.name + "-" + path.name)
                 if _read(path, len(raw))[1] != revision or os.path.lexists(destination):
                     raise RuntimeError("Metadata archive revision changed; preserve without retry")
+                if guards and any(pin.read() != baseline for pin, baseline in guards.values()):
+                    raise PermissionError("Metadata directories changed; preserve without retry")
                 with before.open("xb") as stream:
                     stream.write(raw)
                     stream.flush()
@@ -488,6 +784,12 @@ def _retain(owner, state, receipt_state):
                     raise RuntimeError("Metadata archive readback differs; preserve without retry")
                 row.update(state="archived", new_revision=revision)
                 durable_json(transaction / "receipt.json", receipt)
+        if references is not None and _references(owner.ledger) != references:
+            raise RuntimeError("Metadata references changed; preserve without retry")
+        if bootstrap_guard and _read(bootstrap_guard[0], 128 * 1024)[1] != bootstrap_guard[1]:
+            raise RuntimeError("Metadata bootstrap changed; preserve without retry")
+        if guards and any(pin.read() != baseline for pin, baseline in guards.values()):
+            raise PermissionError("Metadata directories changed; preserve without retry")
         receipt["state"] = "committed"
         durable_json(transaction / "receipt.json", receipt)
         entry.update(
