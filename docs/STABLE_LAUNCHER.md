@@ -1,5 +1,14 @@
 # Stable standalone launch and recovery
 
+Framework-pin upgrades explicitly migrate only the exact reviewed v1 stable entry.
+The installer backs up its original bytes, checks the current selection under the
+publication lock and atomically replaces the entry. The new entry also validates
+the retained old snapshot, so the pointer can remain unchanged until the new
+runtime is ready. Unknown or edited entries refuse migration. Existing loaded
+connections keep their original code; a connection launching during entry
+replacement can refuse before dispatch and may require a fresh connection.
+
+
 The Windows installer retains FreeCAD's standalone MCP server, plugin and native
 skill. The framework stays at **26.1103.174507** and the SDK at **2.3.0**. The optional
 [CodexMCPBroker manager](https://github.com/votecoffee/CodexMCPBroker) is a separate

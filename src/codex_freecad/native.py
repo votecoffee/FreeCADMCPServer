@@ -74,7 +74,7 @@ def native_session(client, state, registry):
                 return ManagedStatus(
                     state="degraded"
                     if client.uncertain
-                    or client.release_uncertain
+                    or getattr(client, "release_uncertain", False)
                     or receipts["state"] != "clear"
                     or generation["inventory"] != "observed-job-membership"
                     else "busy"

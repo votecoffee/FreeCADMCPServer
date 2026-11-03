@@ -45,7 +45,7 @@ def candidate(root, version):
 
 
 def test_atomic_update_keeps_prior_selection_and_retained_payloads(tmp_path):
-    root = tmp_path / "Installed CAD Ω with spaces"
+    root = tmp_path / "Installed CAD Î© with spaces"
     first, old = candidate(root, "26.1023.1")
     install.select(root, first, expected_selection="absent")
     previous = (root / "launcher/current.json").read_bytes()
@@ -122,3 +122,67 @@ def test_windows_dll_path_limit_is_checked_before_publication(tmp_path):
     deep = tmp_path / ("x" * 200)
     with pytest.raises(ValueError, match="shorter installation root"):
         install.require_windows_dll_paths(deep, ["package/native.pyd"])
+
+
+def legacy_candidate(root, *, crlf=False):
+    from codex_freecad.stable_launcher import PREVIOUS_PINS
+
+    _, manifest = candidate(root, "26.1103.112505")
+    old = (
+        Path(__file__)
+        .with_name("fixtures")
+        .joinpath("stable_entry_v1.py.txt")
+        .read_bytes()
+        .replace(b"\r\n", b"\n")
+    )
+    if crlf:
+        old = old.replace(b"\n", b"\r\n")
+    (root / "Start-Mcp.py").write_bytes(old)
+    manifest.update(pins=PREVIOUS_PINS, stable_entry_sha256=hashlib.sha256(old).hexdigest())
+    raw = install.encoded(manifest)
+    revision = hashlib.sha256(raw).hexdigest()
+    folder = root / "launcher/snapshots" / revision
+    folder.mkdir()
+    (folder / "manifest.json").write_bytes(raw)
+    install.select(root, revision, expected_selection="absent")
+    return old, revision, selection(root)["selection_sha256"]
+
+
+@pytest.mark.parametrize("crlf", [False, True])
+def test_exact_v1_launcher_upgrade_preserves_selection_and_rollback_payload(tmp_path, crlf):
+    old, revision, expected = legacy_candidate(tmp_path, crlf=crlf)
+    before_pointer = (tmp_path / "launcher/current.json").read_bytes()
+    receipt = install.upgrade_launcher(tmp_path, expected_selection=expected)
+    assert receipt["changed"] and Path(receipt["backup"]).read_bytes() == old
+    assert (tmp_path / "launcher/current.json").read_bytes() == before_pointer
+    assert selection(tmp_path)["snapshot"] == revision
+    assert install.upgrade_launcher(tmp_path, expected_selection=expected) == {"changed": False}
+    next_revision, _ = candidate(tmp_path, "26.1103.180000")
+    install.select(tmp_path, next_revision, expected_selection=expected)
+    # Explicit rollback still validates the retained old closure through the new entry.
+    install.select(tmp_path, revision, expected_selection=selection(tmp_path)["selection_sha256"])
+    assert selection(tmp_path)["snapshot"] == revision
+
+
+def test_launcher_upgrade_rejects_stale_or_changed_entry_before_writing(tmp_path):
+    old, _, expected = legacy_candidate(tmp_path)
+    with pytest.raises(ValueError, match="Selection changed"):
+        install.upgrade_launcher(tmp_path, expected_selection="0" * 64)
+    assert (tmp_path / "Start-Mcp.py").read_bytes() == old
+    (tmp_path / "Start-Mcp.py").write_bytes(old + b"# changed\n")
+    with pytest.raises(ValueError, match="Stable entry"):
+        install.upgrade_launcher(tmp_path, expected_selection=expected)
+    assert (tmp_path / "Start-Mcp.py").read_bytes() == old + b"# changed\n"
+
+
+def test_interrupted_launcher_upgrade_keeps_original_entry_and_pointer(tmp_path, monkeypatch):
+    old, revision, expected = legacy_candidate(tmp_path)
+
+    def refuse(*args):
+        raise OSError("synthetic entry replacement interruption")
+
+    monkeypatch.setattr(install.os, "replace", refuse)
+    with pytest.raises(OSError, match="interruption"):
+        install.upgrade_launcher(tmp_path, expected_selection=expected)
+    assert (tmp_path / "Start-Mcp.py").read_bytes() == old
+    assert selection(tmp_path)["snapshot"] == revision

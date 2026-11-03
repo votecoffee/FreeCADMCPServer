@@ -12,7 +12,7 @@ from pathlib import Path
 from . import __package_version__
 from .offline_setup import inventory
 from .process_lifetime import ProcessSlots
-from .stable_launcher import PINS, ordinary, selection, sha256, snapshot_manifest
+from .stable_launcher import PINS, PREVIOUS_ENTRIES, ordinary, selection, sha256, snapshot_manifest
 
 
 def encoded(value):
@@ -30,6 +30,54 @@ def atomic_bytes(path, raw):
     finally:
         if os.path.exists(pending):
             os.unlink(pending)
+
+
+def upgrade_launcher(root, *, expected_selection):
+    """Explicit exact-v1 entry migration; retain runtime, pointer and original entry."""
+    root = ordinary(root).resolve(strict=True)
+    lock = root / "launcher/publication-lock"
+    lock.mkdir(exist_ok=True)
+    ordinary(lock)
+    with ProcessSlots(lock, limit=1):
+        before = selection(root)
+        if before["selection_sha256"] != expected_selection:
+            raise ValueError("Selection changed before launcher upgrade")
+        launcher = ordinary(root / "Start-Mcp.py")
+        old = launcher.read_bytes()
+        new = Path(__file__).with_name("stable_launcher.py").read_bytes()
+        if old == new:
+            return {"changed": False}
+        old_sha = hashlib.sha256(old).hexdigest()
+        if old_sha not in PREVIOUS_ENTRIES:
+            raise ValueError("Existing launcher is not the exact reviewed v1 entry")
+        backup = root / "launcher/backups" / ("entry-" + old_sha + ".py")
+        ordinary(backup.parent)
+        if backup.exists():
+            if ordinary(backup).read_bytes() != old:
+                raise ValueError("Retained launcher backup differs")
+        else:
+            with backup.open("xb") as stream:
+                stream.write(old)
+                stream.flush()
+                os.fsync(stream.fileno())
+        if (
+            selection(root)["selection_sha256"] != expected_selection
+            or launcher.read_bytes() != old
+        ):
+            raise ValueError("Launcher or selection changed during upgrade")
+        atomic_bytes(launcher, new)
+        after = selection(root)  # New entry explicitly validates the retained old snapshot.
+        if after["selection_sha256"] != expected_selection:
+            raise ValueError("Selection changed after launcher upgrade; retain evidence")
+        receipt = {
+            "changed": True,
+            "previous_entry_sha256": old_sha,
+            "new_entry_sha256": sha256(launcher),
+            "backup": str(backup),
+            "selection_sha256": expected_selection,
+        }
+        atomic_bytes(root / "launcher" / ("entry-upgrade-" + old_sha + ".json"), encoded(receipt))
+        return receipt
 
 
 def default_root():

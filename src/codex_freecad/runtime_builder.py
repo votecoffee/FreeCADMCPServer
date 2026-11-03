@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 
 from . import __package_version__
 from .client import find_freecad_cmd
-from .stable_install import atomic_bytes, default_root, encoded, prepare, select
+from .stable_install import atomic_bytes, default_root, encoded, prepare, select, upgrade_launcher
 from .stable_launcher import ordinary, selection, sha256
 
 
@@ -281,6 +281,9 @@ def install(
         for item in dependencies["wheels"]
     ]
     audits.append(extract_wheel(app_wheel, sha256(app_wheel), runtime))
+    launcher_upgrade = (
+        upgrade_launcher(root, expected_selection=expected_selection) if before else None
+    )
     prepared = prepare(
         root,
         runtime,
@@ -306,6 +309,7 @@ def install(
         "plugin": prepared["plugin"],
         "route": prepared["route"],
         "previous_selection_sha256": expected_selection,
+        "launcher_upgrade": launcher_upgrade,
         "selected": False,
         "native_started": False,
         "shared_settings_written": False,
