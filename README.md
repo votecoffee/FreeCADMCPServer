@@ -24,6 +24,10 @@ process creation, including job allocation that returns no handle, return newly 
 native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
 ownership; live mode detaches from the user GUI. See [native lifecycle](docs/NATIVE.md).
 
+Native cleanup attempts independent ready-pipe closure even when job/claim cleanup
+fails. Cleanup errors retain ownership and admission; repeated close reports the
+original failure without replaying shutdown.
+
 The host dependency is pinned to `universal-codex-tools==26.1103.235526` and MCP `2.3.0`. FreeCAD's bundled
 Python stays independent of host MCP/Pydantic packages. The Python distribution/CLI remains
 `codex-freecad`, the import is `codex_freecad`, and the plugin ID is `freecad-modeling`.

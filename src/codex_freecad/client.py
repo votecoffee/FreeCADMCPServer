@@ -91,6 +91,7 @@ class HeadlessClient:
         self.responses = queue.Queue()
         self.diagnostics = []
         self.failed = False
+        self.close_error = None
         self.readers = []
         self.last_resource = None
         self.resource_registry = resource_registry
@@ -299,60 +300,85 @@ class HeadlessClient:
             if any(reader.is_alive() for reader, _ in self.readers):
                 raise CadError("Native readers have not drained; retain owning connection")
             process.verify_drained()
-            process.close_owned_tree()
+            # After verified drain, pipe closure is independent of durable claim
+            # retirement. Attempt every pipe and retain all chained failures.
+            try:
+                process.close_owned_tree()
+            finally:
+                self._close_streams(process)
             self.last_resource = {**process.identity, "reader_cleanup": "closed"}
-            for stream in (process.stdin, process.stdout, process.stderr):
-                stream.close()
             self.process, self.readers = None, []
             self.responses = queue.Queue()
             self.failed = False
         finally:
             self.lock.release()
 
-    def close(self):
-        process = self.process
-        if process is not None:
+    def _close_streams(self, process, alive=()):
+        try:
+            if process.stdin not in alive:
+                process.stdin.close()
+        finally:
             try:
-                if process.poll() is None:
-                    try:
-                        process.stdin.write('{"method":"shutdown"}\n')
-                        process.stdin.flush()
-                        process.stdin.close()
-                        process.wait(timeout=3)
-                    except (OSError, ValueError, subprocess.TimeoutExpired):
-                        process.terminate()
-                        try:
-                            process.wait(timeout=3)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=3)
+                if process.stdout not in alive:
+                    process.stdout.close()
             finally:
-                process.close_owned_tree()
-                deadline = time.monotonic() + 2
-                for reader, _ in self.readers:
-                    if getattr(reader, "ident", "stub") is None:
-                        continue
-                    reader.join(timeout=max(0, deadline - time.monotonic()))
-                alive = {stream for reader, stream in self.readers if reader.is_alive()}
-                self.last_resource = {
-                    **process.identity,
-                    "reader_cleanup": "pending" if alive else "closed",
-                }
-                for stream in (process.stdin, process.stdout, process.stderr):
-                    if stream in alive:
-                        continue  # TextIO.close can block behind a stuck readline lock.
-                    try:
-                        stream.close()
-                    except (OSError, ValueError):
-                        pass
-                if alive:
-                    self.failed = True  # Retain handles/evidence; never spawn another worker here.
-                else:
-                    self.process, self.readers = None, []
-        if self.owns_resource_owner:
-            from .resource_ownership import close_owner
+                if process.stderr not in alive:
+                    process.stderr.close()
 
-            close_owner(self.resource_owner)
+    def _close_transport(self, process):
+        deadline = time.monotonic() + 2
+        for reader, _ in self.readers:
+            if getattr(reader, "ident", "stub") is None:
+                continue
+            reader.join(timeout=max(0, deadline - time.monotonic()))
+        alive = {stream for reader, stream in self.readers if reader.is_alive()}
+        self.last_resource = {
+            **process.identity,
+            "reader_cleanup": "pending" if alive else "closed",
+        }
+        if alive:
+            self.failed = True  # Never close a stream behind a blocked readline lock.
+        self._close_streams(process, alive)
+
+    def close(self):
+        if self.close_error is not None:
+            raise self.close_error  # Observe the failed cleanup; never replay it.
+        process = self.process
+        try:
+            try:
+                if process is not None:
+                    try:
+                        if process.poll() is None:
+                            try:
+                                process.stdin.write('{"method":"shutdown"}\n')
+                                process.stdin.flush()
+                                process.stdin.close()
+                                process.wait(timeout=3)
+                            except (OSError, ValueError, subprocess.TimeoutExpired):
+                                process.terminate()
+                                try:
+                                    process.wait(timeout=3)
+                                except subprocess.TimeoutExpired:
+                                    process.kill()
+                                    process.wait(timeout=3)
+                    finally:
+                        process.close_owned_tree()
+            finally:
+                try:
+                    if process is not None:
+                        self._close_transport(process)
+                finally:
+                    if self.owns_resource_owner:
+                        from .resource_ownership import close_owner
+
+                        close_owner(self.resource_owner)
+        except BaseException as exc:
+            self.failed, self.close_error = True, exc
+            if process is not None:
+                process.identity["transport_cleanup"] = "uncertain"
+            raise
+        if process is not None and self.last_resource["reader_cleanup"] == "closed":
+            self.process, self.readers = None, []
 
     def resource_status(self):
         result = (

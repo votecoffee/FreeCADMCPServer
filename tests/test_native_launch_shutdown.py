@@ -1,5 +1,6 @@
 """The app's custom suspended launch must share admission with owner shutdown."""
 
+import atexit
 import threading
 
 import pytest
@@ -69,6 +70,7 @@ def test_custom_native_resume_is_serialized_before_owner_shutdown(
         launcher.join(2)
         closer.join(2)
         backend.owns_resource_owner = False  # Synthetic fixture cleanup only.
+        atexit.unregister(backend.close)
         for process in launches:
             process.close_owned_tree()
     assert not errors and not launcher.is_alive() and not closer.is_alive()

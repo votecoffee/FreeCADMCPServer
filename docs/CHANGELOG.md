@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 26.1104.005719
+
+- Complete independently safe pipe and existing owner cleanup even if job/claim
+  closure or an earlier pipe close fails. Preserve chained errors and keep native
+  admission on failed cleanup; repeated close observes the original failure.
+- Keep blocked-reader protection and the explicit release's verified graceful
+  drain requirement. Retain framework 26.1103.235526, SDK2.3.0 and existing policy.
+
 ### 26.1104.001145
 
 - Adopt verified framework 26.1103.235526. Failed lock-file stat/write/flush/seek

@@ -34,6 +34,15 @@ After the original worker exits, release observes the retained job for up to two
 seconds so late helpers can depart naturally; a timeout, failed observation or
 forced termination keeps ownership and capacity for inspection.
 
+Job/claim cleanup errors do not skip closure of independently ready pipe handles
+or the existing report-only owner cleanup. Nested cleanup retains chained errors;
+pipe-close errors are propagated rather than acknowledged as complete cleanup.
+Ordinary close failures disable the transport, retain its original process/handles
+and admission, and repeated close observes the same error without replaying
+shutdown or cleanup. Streams with blocked readers remain protected. Explicit
+release still requires verified graceful drain before closing output pipes; it
+does not gain a force-stop fallback.
+
 
 Normal Windows installation now uses the [app-owned stable launcher](STABLE_LAUNCHER.md)
 through `Install.cmd`. The candidate generator below remains a review/preparation tool;
