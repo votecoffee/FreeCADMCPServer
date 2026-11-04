@@ -4,6 +4,8 @@
 
 ### 26.1104.092738
 
+- Match the setup script's metadata version check to its reviewed framework
+  `26.1103.235526` wheel path; retain trusted-hash and wrong-version rejection.
 - Remove the historical 256-file ceiling from new generation/session admission.
   Store new journals by exact owner ID in a two-character shard under
   `frontend-history-v2` at the original native state root. Preserve original and

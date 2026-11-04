@@ -33,7 +33,7 @@ if ($FrameworkWheel) {
         if ($metadataEntry.Count -ne 1) { throw 'Expected the reviewed universal-codex-tools 26.1103.235526 wheel.' }
         $reader = New-Object IO.StreamReader($metadataEntry[0].Open())
         try { $metadata = $reader.ReadToEnd().Replace("`r`n", "`n") } finally { $reader.Dispose() }
-        if ($metadata -notmatch '(?m)^Name: universal-codex-tools$' -or $metadata -notmatch '(?m)^Version: 0\.20\.0$') {
+        if ($metadata -notmatch '(?m)^Name: universal-codex-tools$' -or $metadata -notmatch '(?m)^Version: 26\.1103\.235526$') {
             throw 'Unexpected framework distribution or version.'
         }
     } finally { $wheelArchive.Dispose() }

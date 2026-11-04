@@ -132,3 +132,49 @@ def test_setup_refuses_unreviewed_framework_before_environment_creation(tmp_path
         else "26.1103.235526 wheel" in result.stderr
     ), result.stderr
     assert not (checkout / ".venv").exists() and not (checkout / ".local").exists()
+
+
+@pytest.mark.parametrize("version", ["26.1103.235526", "0.20.0"])
+def test_setup_framework_metadata_matches_reviewed_pin_before_side_effects(tmp_path, version):
+    checkout = tmp_path / "Version guard fixture"
+    scripts = checkout / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/Setup.ps1", scripts / "Setup.ps1")
+    wheel = tmp_path / "framework.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "universal_codex_tools-26.1103.235526.dist-info/METADATA",
+            f"Name: universal-codex-tools\nVersion: {version}\n",
+        )
+    result = subprocess.run(
+        [
+            "powershell.exe",
+            "-NoLogo",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(scripts / "Setup.ps1"),
+            "-FrameworkWheel",
+            str(wheel),
+            "-FrameworkSha256",
+            hashlib.sha256(wheel.read_bytes()).hexdigest(),
+            # Stop after wheel validation, before venv, runtime or host writes.
+            "-Extensions",
+            "guard-test-stop-before-installation",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    assert result.returncode != 0
+    expected = (
+        "stable profile uses reviewed bundled extensions"
+        if version == "26.1103.235526"
+        else "Unexpected framework distribution or version"
+    )
+    assert expected in result.stderr, result.stderr
+    assert not (checkout / ".venv").exists() and not (checkout / ".local").exists()
