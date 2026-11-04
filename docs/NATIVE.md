@@ -11,6 +11,14 @@ Unsaved, changed, busy or uncertain work refuses release. No force termination i
 part of this command. Live mode only detaches; the user GUI and documents stay open.
 Opened documents must also be explicitly saved before headless release.
 
+A startup refusal proven to occur before process creation returns newly acquired
+native admission after restoring the metadata memory reservation. Missing or
+changed executables and failed pre-launch preparation do not reserve capacity
+until disconnect. An attempted launch or uncertain rollback still retains it.
+After the original worker exits, release observes the retained job for up to two
+seconds so late helpers can depart naturally; a timeout, failed observation or
+forced termination keeps ownership and capacity for inspection.
+
 
 Normal Windows installation now uses the [app-owned stable launcher](STABLE_LAUNCHER.md)
 through `Install.cmd`. The candidate generator below remains a review/preparation tool;

@@ -14,7 +14,8 @@ library and a **separate Windows management app**. There is no universal Codex p
 route to install. The manager is optional; it does not own or migrate CAD documents.
 
 Use `release_native_session` after saving every headless document to free the owned
-FreeCAD worker without closing the MCP connection. Dirty or uncertain work keeps its
+FreeCAD worker without closing the MCP connection. Pre-spawn startup refusals
+return newly acquired native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
 ownership; live mode detaches from the user GUI. See [native lifecycle](docs/NATIVE.md).
 
 The host dependency is pinned to `universal-codex-tools==26.1103.174507` and MCP `2.3.0`. FreeCAD's bundled

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Observe late owned-helper departure for up to two seconds after the original
+  native worker exits. Preserve accounting observations and retain capacity on
+  timeout, query failure or forced termination; do not replay shutdown.
+
+- Return newly acquired native admission after a typed pre-spawn startup refusal
+  (for example a missing or changed executable). Restore the frontend memory
+  reservation first. Launch attempts, unknown outcomes and failed rollback keep
+  ownership.
+
 ### 26.1103.180000
 
 - Adopt verified universal-codex-tools 26.1103.174507 with coherent wheel/hash,

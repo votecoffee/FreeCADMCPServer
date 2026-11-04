@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 from . import __package_version__
+from .client import NativeStartupRefused
 from .engine import CadError, Workspace
 from .process_lifetime import ProcessSlots
 
@@ -182,6 +183,7 @@ class NativeClient:
         if not self.lock.acquire(blocking=False):
             raise NativePolicyError("Native request capacity reached; wait for the active request")
         receipt = None
+        admitted_here = False
         try:
             if self.release_uncertain:
                 raise NativePolicyError(
@@ -218,7 +220,7 @@ class NativeClient:
                         ) from exc
                     from .process_lifetime import admit_native_memory
 
-                    self.native_admitted = True
+                    self.native_admitted = admitted_here = True
                     try:
                         admit_native_memory()
                     except BaseException:
@@ -279,7 +281,29 @@ class NativeClient:
                 if isinstance(result, dict):
                     result = {**result, "native_receipt": receipt}
             return result
-        except BaseException:
+        except BaseException as exc:
+            if (
+                isinstance(exc, NativeStartupRefused)
+                and admitted_here
+                and not self.validated
+                and not self.memory_policy_uncertain
+                and receipt is None
+            ):
+                # Positive adapter evidence, not PID absence or an exception string.
+                # No native launch helper or mutation was reached by this call.
+                try:
+                    from .process_lifetime import restore_metadata_memory_budget
+
+                    restore_metadata_memory_budget()
+                    self.native_slot.__exit__(None, None, None)
+                except BaseException:
+                    self.memory_policy_uncertain = self.uncertain = True
+                    raise
+                self.native_admitted = False
+                raise NativePolicyError(
+                    "Native startup refused before process creation; native capacity returned. "
+                    "Review the executable/configuration before another attempt"
+                ) from exc
             if receipt is not None:
                 self.uncertain = True
                 # Even a failed persistence after a native reply is uncertain.

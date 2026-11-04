@@ -3,6 +3,7 @@
 import ctypes
 import os
 import subprocess
+import time
 import uuid
 
 from .process_lifetime import _jobs, _kernel, _make_job, _own_job
@@ -25,7 +26,7 @@ class OwnedProcess:
     def __getattr__(self, name):
         return getattr(self.process, name)
 
-    def verify_drained(self):
+    def verify_drained(self, *, timeout=2):
         """Prove natural exit and empty membership using original retained handles."""
         from ctypes import wintypes as w
 
@@ -59,19 +60,30 @@ class OwnedProcess:
             ctypes.POINTER(w.DWORD),
         ]
         self.api.QueryInformationJobObject.restype = w.BOOL
-        info = Accounting()
-        if not self.api.QueryInformationJobObject(
-            self.job, 1, ctypes.byref(info), ctypes.sizeof(info), None
-        ):
-            raise OSError("Owned job departure could not be verified")
-        if info.active or info.terminated:
-            raise OSError("Owned job is not naturally drained; retain native capacity")
-        self.identity["verified_drain"] = {
-            "exit_code": 0,
-            "total": info.total,
-            "active": info.active,
-            "terminated": info.terminated,
-        }
+        if type(timeout) not in {int, float} or not 0 <= timeout <= 2:
+            raise ValueError("Invalid owned-job drain deadline")
+        deadline = time.monotonic() + timeout
+        observations = []
+        self.identity["drain_observations"] = observations
+        while True:
+            info = Accounting()
+            if not self.api.QueryInformationJobObject(
+                self.job, 1, ctypes.byref(info), ctypes.sizeof(info), None
+            ):
+                raise OSError("Owned job departure could not be verified")
+            observed = {"total": info.total, "active": info.active, "terminated": info.terminated}
+            if not observations or observations[-1] != observed:
+                observations.append(observed)
+            if info.terminated:
+                raise OSError("Owned job is not naturally drained; retain native capacity")
+            if not info.active:
+                self.identity["verified_drain"] = {"exit_code": 0, **observed}
+                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise OSError("Owned helpers have not drained; retain native capacity")
+            # Only observe our retained job. Never resend shutdown or kill a helper.
+            time.sleep(min(0.02, remaining))
 
     def close_owned_tree(self):
         if self.job is not None:

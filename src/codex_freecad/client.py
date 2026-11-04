@@ -19,6 +19,10 @@ from .engine import CadError
 PREFIX = "@@CODEX_FREECAD@@"
 
 
+class NativeStartupRefused(CadError):
+    """Typed proof that this startup returned before native process creation."""
+
+
 def prepare_worker(runtime):
     """Keep embedded-Python entry caches outside the immutable backend tree."""
     backend = Path(__file__).resolve().parents[1]
@@ -129,37 +133,11 @@ class HeadlessClient:
             if self.process.poll() is not None:
                 raise CadError("FreeCAD worker exited; restart the MCP server")
             return
-        executable = find_freecad_cmd(self.freecad_cmd)
-        if self.executable_sha256 is not None:
-            with Path(executable).open("rb") as stream:
-                observed = hashlib.file_digest(stream, "sha256").hexdigest()
-            if observed != self.executable_sha256:
-                raise CadError("FreeCADCmd executable changed; review the native binding again")
-        # A failed initial startup may be retried after its extension is repaired.
-        # Retired reader threads must never publish their EOF into the new worker's queue.
-        self.responses = queue.Queue()
-        runtime = self.workspace / ".runtime" / uuid.uuid4().hex
-        runtime.mkdir(parents=True)
-        entry, bootstrap = prepare_worker(runtime)
-        env = dict(
-            os.environ,
-            CODEX_FREECAD_WORKSPACE=str(self.workspace),
-            PYTHONIOENCODING="utf-8",
-            PYTHONDONTWRITEBYTECODE="1",
-            PYTHONPYCACHEPREFIX=str(runtime / "bytecode"),
-            PYTHONNOUSERSITE="1",
-        )
-        for inherited in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"):
-            env.pop(inherited, None)
-        if self.extension_dirs is not None:
-            env["CODEX_FREECAD_EXTENSION_PATHS"] = json.dumps(
-                [str(Path(p).expanduser().resolve()) for p in self.extension_dirs]
-            )
+        try:
+            executable, runtime, entry, env, bootstrap = self._prepare_start()
+        except Exception as exc:
+            raise NativeStartupRefused("Native startup refused before process creation") from exc
         from .owned_process import spawn_owned
-        from .resource_ownership import api_owner
-
-        if self.resource_owner is None:
-            self.resource_owner, self.owns_resource_owner = api_owner(self.resource_registry)
 
         self.process = spawn_owned(
             [
@@ -195,6 +173,40 @@ class HeadlessClient:
         except BaseException:
             self.close()
             raise
+
+    def _prepare_start(self):
+        executable = find_freecad_cmd(self.freecad_cmd)
+        if self.executable_sha256 is not None:
+            with Path(executable).open("rb") as stream:
+                observed = hashlib.file_digest(stream, "sha256").hexdigest()
+            if observed != self.executable_sha256:
+                raise CadError("FreeCADCmd executable changed; review the native binding again")
+        # A failed initial startup may be retried after its extension is repaired.
+        # Retired reader threads must never publish their EOF into the new worker's queue.
+        self.responses = queue.Queue()
+        runtime = self.workspace / ".runtime" / uuid.uuid4().hex
+        runtime.mkdir(parents=True)
+        entry, bootstrap = prepare_worker(runtime)
+        env = dict(
+            os.environ,
+            CODEX_FREECAD_WORKSPACE=str(self.workspace),
+            PYTHONIOENCODING="utf-8",
+            PYTHONDONTWRITEBYTECODE="1",
+            PYTHONPYCACHEPREFIX=str(runtime / "bytecode"),
+            PYTHONNOUSERSITE="1",
+        )
+        for inherited in ("PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE"):
+            env.pop(inherited, None)
+        if self.extension_dirs is not None:
+            env["CODEX_FREECAD_EXTENSION_PATHS"] = json.dumps(
+                [str(Path(p).expanduser().resolve()) for p in self.extension_dirs]
+            )
+        from .resource_ownership import api_owner
+
+        if self.resource_owner is None:
+            self.resource_owner, self.owns_resource_owner = api_owner(self.resource_registry)
+
+        return executable, runtime, entry, env, bootstrap
 
     def call(self, method, **params):
         with self.lock:
