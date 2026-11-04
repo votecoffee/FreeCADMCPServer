@@ -33,7 +33,7 @@ def atomic_bytes(path, raw):
 
 
 def upgrade_launcher(root, *, expected_selection):
-    """Explicit exact-v1 entry migration; retain runtime, pointer and original entry."""
+    """Migrate an exact reviewed prior entry; retain runtime, pointer and old bytes."""
     root = ordinary(root).resolve(strict=True)
     lock = root / "launcher/publication-lock"
     lock.mkdir(exist_ok=True)
@@ -49,7 +49,7 @@ def upgrade_launcher(root, *, expected_selection):
             return {"changed": False}
         old_sha = hashlib.sha256(old).hexdigest()
         if old_sha not in PREVIOUS_ENTRIES:
-            raise ValueError("Existing launcher is not the exact reviewed v1 entry")
+            raise ValueError("Existing launcher is not an exact reviewed previous entry")
         backup = root / "launcher/backups" / ("entry-" + old_sha + ".py")
         ordinary(backup.parent)
         if backup.exists():

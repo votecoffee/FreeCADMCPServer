@@ -238,7 +238,7 @@ def install(
         else:
             if item["name"] == "universal-codex-tools":
                 raise ValueError(
-                    "Supply the reviewed framework 26.1103.174507 wheel with -FrameworkWheel and -FrameworkSha256"
+                    "Supply the reviewed framework 26.1103.235526 wheel with -FrameworkWheel and -FrameworkSha256"
                 )
             requirement = stage / "download.txt"
             requirement.write_text(

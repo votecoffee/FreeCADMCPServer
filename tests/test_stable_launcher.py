@@ -124,21 +124,26 @@ def test_windows_dll_path_limit_is_checked_before_publication(tmp_path):
         install.require_windows_dll_paths(deep, ["package/native.pyd"])
 
 
-def legacy_candidate(root, *, crlf=False):
+def legacy_candidate(root, *, crlf=False, entry_version="v1"):
     from codex_freecad.stable_launcher import PREVIOUS_PINS
 
     _, manifest = candidate(root, "26.1103.112505")
     old = (
         Path(__file__)
         .with_name("fixtures")
-        .joinpath("stable_entry_v1.py.txt")
+        .joinpath(f"stable_entry_{entry_version}.py.txt")
         .read_bytes()
         .replace(b"\r\n", b"\n")
     )
     if crlf:
         old = old.replace(b"\n", b"\r\n")
     (root / "Start-Mcp.py").write_bytes(old)
-    manifest.update(pins=PREVIOUS_PINS, stable_entry_sha256=hashlib.sha256(old).hexdigest())
+    pins = (
+        PREVIOUS_PINS
+        if entry_version == "v1"
+        else {"mcp": "2.3.0", "universal-codex-tools": "26.1103.174507"}
+    )
+    manifest.update(pins=pins, stable_entry_sha256=hashlib.sha256(old).hexdigest())
     raw = install.encoded(manifest)
     revision = hashlib.sha256(raw).hexdigest()
     folder = root / "launcher/snapshots" / revision
@@ -149,8 +154,11 @@ def legacy_candidate(root, *, crlf=False):
 
 
 @pytest.mark.parametrize("crlf", [False, True])
-def test_exact_v1_launcher_upgrade_preserves_selection_and_rollback_payload(tmp_path, crlf):
-    old, revision, expected = legacy_candidate(tmp_path, crlf=crlf)
+@pytest.mark.parametrize("entry_version", ["v1", "v2"])
+def test_reviewed_launcher_upgrade_preserves_selection_and_rollback_payload(
+    tmp_path, crlf, entry_version
+):
+    old, revision, expected = legacy_candidate(tmp_path, crlf=crlf, entry_version=entry_version)
     before_pointer = (tmp_path / "launcher/current.json").read_bytes()
     receipt = install.upgrade_launcher(tmp_path, expected_selection=expected)
     assert receipt["changed"] and Path(receipt["backup"]).read_bytes() == old
@@ -161,6 +169,24 @@ def test_exact_v1_launcher_upgrade_preserves_selection_and_rollback_payload(tmp_
     install.select(tmp_path, next_revision, expected_selection=expected)
     # Explicit rollback still validates the retained old closure through the new entry.
     install.select(tmp_path, revision, expected_selection=selection(tmp_path)["selection_sha256"])
+    assert selection(tmp_path)["snapshot"] == revision
+
+
+@pytest.mark.parametrize("entry_version", ["v1", "v2"])
+def test_previous_entry_is_only_accepted_with_its_reviewed_pin_pair(tmp_path, entry_version):
+    _, revision, expected = legacy_candidate(tmp_path, entry_version=entry_version)
+    original = (tmp_path / "launcher/current.json").read_bytes()
+    manifest = selection(tmp_path)["manifest"]
+    wrong = "26.1103.174507" if entry_version == "v1" else "0.20.0"
+    manifest["pins"] = {"mcp": "2.3.0", "universal-codex-tools": wrong}
+    raw = install.encoded(manifest)
+    bad_revision = hashlib.sha256(raw).hexdigest()
+    folder = tmp_path / "launcher/snapshots" / bad_revision
+    folder.mkdir()
+    (folder / "manifest.json").write_bytes(raw)
+    with pytest.raises(ValueError, match="reviewed pins"):
+        install.select(tmp_path, bad_revision, expected_selection=expected)
+    assert (tmp_path / "launcher/current.json").read_bytes() == original
     assert selection(tmp_path)["snapshot"] == revision
 
 

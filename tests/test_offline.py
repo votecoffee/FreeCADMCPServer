@@ -265,7 +265,7 @@ def test_generation_pins_real_interpreter_and_does_not_create_live_state(tmp_pat
     for name, version in {
         "codex_freecad": __package_version__,
         "mcp": "2.3.0",
-        "universal_codex_tools": "26.1103.174507",
+        "universal_codex_tools": "26.1103.235526",
     }.items():
         folder = runtime / f"{name}-{version}.dist-info"
         folder.mkdir()

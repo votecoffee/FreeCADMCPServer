@@ -46,7 +46,7 @@ it does not start or terminate a user GUI. Source and package preparation are no
 
 ## Prepare a candidate
 
-Build a clean committed backend wheel and extract the reviewed exact backend, framework 26.1103.174507,
+Build a clean committed backend wheel and extract the reviewed exact backend, framework 26.1103.235526,
 MCP 2.3.0 and other pinned dependencies into an immutable runtime, with wheel RECORD verification.
 Use a fresh output directory and an existing disposable workspace:
 

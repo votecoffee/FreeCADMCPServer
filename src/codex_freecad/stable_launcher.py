@@ -13,15 +13,28 @@ import sys
 from pathlib import Path, PurePosixPath
 
 MAX_JSON = 8 * 1024 * 1024
-PINS = {"mcp": "2.3.0", "universal-codex-tools": "26.1103.174507"}
+PINS = {"mcp": "2.3.0", "universal-codex-tools": "26.1103.235526"}
 PREVIOUS_PINS = {"mcp": "2.3.0", "universal-codex-tools": "0.20.0"}
-# Exact source-reviewed v1 launcher, with either Git LF or Windows CRLF bytes.
-PREVIOUS_ENTRIES = frozenset(
-    {
-        "54d5ec24ee86688673e759c7e94a65765a0254742dbe202288ca13f5d1c8af56",
-        "a7be022848428c16ba8d0560e89cb2307b5a968338abcab8947fb91e9885b89d",
-    }
-)
+# Exact source-reviewed prior launchers, each bound to its own dependency pins.
+# Both Git LF and Windows CRLF forms retain the same reviewed implementation.
+PREVIOUS_LAUNCHERS = {
+    "54d5ec24ee86688673e759c7e94a65765a0254742dbe202288ca13f5d1c8af56": PREVIOUS_PINS,
+    "a7be022848428c16ba8d0560e89cb2307b5a968338abcab8947fb91e9885b89d": PREVIOUS_PINS,
+    "119790c02f9e8936f633cbf8213585e943f0cc072e2958edddfd0f4866b8716d": {
+        "mcp": "2.3.0",
+        "universal-codex-tools": "26.1103.174507",
+    },
+    "8b6965dacd8853d03bd375d47c8d26a631d6e9224bad5d40618e2d66acabc882": {
+        "mcp": "2.3.0",
+        "universal-codex-tools": "26.1103.174507",
+    },
+}
+PREVIOUS_ENTRIES = frozenset(PREVIOUS_LAUNCHERS)
+
+
+def reviewed_previous_snapshot(manifest):
+    expected = PREVIOUS_LAUNCHERS.get(manifest.get("stable_entry_sha256"))
+    return expected is not None and manifest.get("pins") == expected
 
 
 def sha256(path):
@@ -86,13 +99,7 @@ def snapshot_manifest(root, revision):
         type(manifest.get("schema_version")) is not int
         or manifest.get("schema_version") != 1
         or manifest.get("application_id") != "freecad-mcp-server"
-        or not (
-            manifest.get("pins") == PINS
-            or (
-                manifest.get("pins") == PREVIOUS_PINS
-                and manifest.get("stable_entry_sha256") in PREVIOUS_ENTRIES
-            )
-        )
+        or not (manifest.get("pins") == PINS or reviewed_previous_snapshot(manifest))
     ):
         raise ValueError("Selected application or reviewed pins differ")
     if manifest.get("profile") not in {"direct-standalone-native", "direct-standalone-offline"}:
@@ -128,9 +135,7 @@ def snapshot_manifest(root, revision):
     inside(root, "cwd")
     observed_entry = sha256(ordinary(root / "Start-Mcp.py"))
     if observed_entry != manifest["stable_entry_sha256"] and not (
-        observed_entry == sha256(Path(__file__))
-        and manifest.get("pins") == PREVIOUS_PINS
-        and manifest["stable_entry_sha256"] in PREVIOUS_ENTRIES
+        observed_entry == sha256(Path(__file__)) and reviewed_previous_snapshot(manifest)
     ):
         raise ValueError("Stable entry bytes differ from the selected review")
     return manifest

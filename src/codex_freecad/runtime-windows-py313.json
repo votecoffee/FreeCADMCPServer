@@ -4,7 +4,7 @@
   "python": "3.13",
   "pins": {
     "mcp": "2.3.0",
-    "universal-codex-tools": "26.1103.174507"
+    "universal-codex-tools": "26.1103.235526"
   },
   "wheels": [
     {
@@ -201,9 +201,9 @@
     },
     {
       "name": "universal-codex-tools",
-      "version": "26.1103.174507",
-      "file": "universal_codex_tools-26.1103.174507-py3-none-any.whl",
-      "sha256": "2f371aef0da97012d99bc79f48e6f3434d42cdfdd2ce4df00ee52d4a6039d3a1"
+      "version": "26.1103.235526",
+      "file": "universal_codex_tools-26.1103.235526-py3-none-any.whl",
+      "sha256": "05183ce05566b1563069c6fec43fff787d1bee9aed86bc5d9ad37e0c145ada34"
     },
     {
       "name": "uvicorn",

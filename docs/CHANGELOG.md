@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 26.1104.001145
+
+- Adopt verified framework 26.1103.235526. Failed lock-file stat/write/flush/seek
+  preparation closes the opened handle before returning the original error;
+  publication and ledger admission remain reusable without garbage collection.
+- Migrate exact reviewed v2 launcher bytes as well as v1, each bound to its own
+  retained pins. Preserve old runtimes, native owners, SDK 2.3.0, caps and policy.
+
 ### 26.1103.233936
 
 - Allocate native jobs before publishing the durable native claim. Return newly

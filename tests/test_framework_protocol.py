@@ -108,7 +108,7 @@ def test_app_owned_framework_profile_with_disposable_provider(
         )
     assert result.returncode == 0, log.read_text(encoding="utf-8", errors="replace")[-10000:]
     evidence = json.loads((tmp_path / "profile.json").read_bytes())
-    assert evidence["framework"] == "26.1103.174507" and evidence["frontend_tools"] == 14
+    assert evidence["framework"] == "26.1103.235526" and evidence["frontend_tools"] == 14
     assert evidence["framework_sdk"] == "2.3.0" and evidence["durable_recovery_barrier"]
     assert evidence["native_dispatches"] == 0 and evidence["same_session_refresh"]
     assert evidence["structural_budget_rejections"] == ["depth", "nodes"]

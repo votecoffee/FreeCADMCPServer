@@ -38,7 +38,7 @@ def test_framework_dependency_is_separate_from_sdk2_backend():
     host = tomllib.loads((root / "framework-host/pyproject.toml").read_text())
     assert backend["project"]["dependencies"] == ["mcp==2.3.0"]
     assert host["project"]["dependencies"] == [
-        "universal-codex-tools==26.1103.174507",
+        "universal-codex-tools==26.1103.235526",
         "mcp==2.3.0",
     ]
     assert "mcp==2.3.0" in (root / "framework-host/requirements.lock").read_text()

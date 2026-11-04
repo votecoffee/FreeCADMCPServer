@@ -24,9 +24,12 @@ process creation, including job allocation that returns no handle, return newly 
 native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
 ownership; live mode detaches from the user GUI. See [native lifecycle](docs/NATIVE.md).
 
-The host dependency is pinned to `universal-codex-tools==26.1103.174507` and MCP `2.3.0`. FreeCAD's bundled
+The host dependency is pinned to `universal-codex-tools==26.1103.235526` and MCP `2.3.0`. FreeCAD's bundled
 Python stays independent of host MCP/Pydantic packages. The Python distribution/CLI remains
 `codex-freecad`, the import is `codex_freecad`, and the plugin ID is `freecad-modeling`.
+
+The framework closes lock-file handles when preparation fails before admission.
+The installer migrates only reviewed prior launcher bytes and keeps old runtimes.
 
 | Connection | Scope | Guide |
 | --- | --- | --- |
@@ -112,14 +115,14 @@ From PowerShell, using a clean committed checkout:
 ```powershell
 git clone https://github.com/votecoffee/FreeCADMCPServer.git
 cd FreeCADMCPServer
-.\Install.cmd -FrameworkWheel "C:\Packages\universal_codex_tools-26.1103.174507-py3-none-any.whl" -FrameworkSha256 TRUSTED_SHA256
+.\Install.cmd -FrameworkWheel "C:\Packages\universal_codex_tools-26.1103.235526-py3-none-any.whl" -FrameworkSha256 TRUSTED_SHA256
 ```
 
 Supply the reviewed framework wheel from [CodexMCPBroker](https://github.com/votecoffee/CodexMCPBroker)
 and its independently verified SHA-256. It must also match the reviewed dependency lock.
 Existing installations can reuse retained wheels; `-Wheelhouse PATH` supplies an offline wheel
 directory. Other missing dependencies download only during explicit installation, at pinned
-versions and hashes. MCP remains **2.3.0**, framework **26.1103.174507**.
+versions and hashes. MCP remains **2.3.0**, framework **26.1103.235526**.
 
 Setup builds and verifies the source wheel, checks all wheel RECORD bytes, and selects a retained
 runtime beneath `%USERPROFILE%\.local\share\FreeCADMCPServer`. The stable entry, working directory, runtime,
@@ -136,7 +139,7 @@ Install, run, or combine both steps with the root launchers:
 ```cmd
 .\Install.cmd -Help
 .\Run.cmd
-.\Install-and-Run.cmd -FrameworkWheel "C:\Packages\universal_codex_tools-26.1103.174507-py3-none-any.whl" -FrameworkSha256 TRUSTED_SHA256
+.\Install-and-Run.cmd -FrameworkWheel "C:\Packages\universal_codex_tools-26.1103.235526-py3-none-any.whl" -FrameworkSha256 TRUSTED_SHA256
 ```
 
 `Install.cmd` installs/selects without starting a server. `Run.cmd` runs the existing selection
@@ -262,7 +265,7 @@ Prepare a development environment explicitly, including the reviewed framework w
 
 ```powershell
 py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install C:\Packages\universal_codex_tools-26.1103.174507-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install C:\Packages\universal_codex_tools-26.1103.235526-py3-none-any.whl
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,managed]"
 ```
 
