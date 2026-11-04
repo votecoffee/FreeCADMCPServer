@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+### 26.1103.200234
+
 - Observe late owned-helper departure for up to two seconds after the original
   native worker exits. Preserve accounting observations and retain capacity on
   timeout, query failure or forced termination; do not replay shutdown.
