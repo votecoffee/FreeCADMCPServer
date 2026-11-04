@@ -34,6 +34,8 @@ Python stays independent of host MCP/Pydantic packages. The Python distribution/
 
 The framework closes lock-file handles when preparation fails before admission.
 The installer migrates only reviewed prior launcher bytes and keeps old runtimes.
+Startup retains complete runtime verification while avoiding repeated metadata
+queries for each file; all file contents remain freshly hashed.
 
 | Connection | Scope | Guide |
 | --- | --- | --- |

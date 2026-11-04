@@ -50,6 +50,8 @@ Ordinary startup reads only the explicit selection. Missing, malformed, linked,
 reparse or changed metadata/payloads refuse startup. It never installs packages,
 searches for a newest directory, changes profile, or falls back after refusal.
 The retained bootstrap verifies the complete runtime closure before protocol use.
+Each entry uses one fresh non-following metadata sample for link/reparse, type and
+size checks; every file is still read and hashed, and the complete file set compared.
 Reconstructed `None` streams retain the original inherited handles and UTF-8.
 Startup diagnostics go to stderr, including early windowless refusal.
 

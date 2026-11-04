@@ -2,14 +2,14 @@
 
 ## Unreleased
 
-### Source candidate: runtime inventory metadata
+### 26.1104.025346
 
 - Reuse one fresh non-following stat per entry for link/reparse, file-type and
   byte-budget checks during preparation and generated bootstrap validation.
   Continue reading/hashing every file and checking the complete namespace;
   retain early bootstrap, interpreter and closure-manifest verification.
-- This removes demonstrated duplicate metadata I/O. It is not a measured startup
-  speedup or an explanation of an earlier host timeout; host validation is pending.
+- This removes demonstrated duplicate metadata I/O. It does not establish an
+  overall startup speedup or explain an earlier host timeout.
 
 ### 26.1104.005719
 
