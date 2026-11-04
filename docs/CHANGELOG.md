@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 26.1103.205445
+
+- Serialize custom suspended native reservation, binding and resume with app-owned
+  supervisor/API-owner shutdown. Preserve protected/uncertain claims and failed
+  close outcomes. Keep the existing report-only native ownership path and pins.
+
 ### 26.1103.204010
 
 - Serve idle builtin-only headless status and capability/schema discovery without

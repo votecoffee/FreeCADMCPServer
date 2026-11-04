@@ -350,7 +350,9 @@ class HeadlessClient:
                 else:
                     self.process, self.readers = None, []
         if self.owns_resource_owner:
-            self.resource_owner.close()
+            from .resource_ownership import close_owner
+
+            close_owner(self.resource_owner)
 
     def resource_status(self):
         result = (
@@ -446,7 +448,9 @@ class LiveClient:
             self.attachment.close()
             self.attachment = None
         if self.owns_resource_owner:
-            self.resource_owner.close()
+            from .resource_ownership import close_owner
+
+            close_owner(self.resource_owner)
 
     def resource_status(self):
         return {

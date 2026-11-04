@@ -88,6 +88,19 @@ def generation_status():
         return {"inventory": _generation.record["inventory"], "actors": len(_generation.seen)}
 
 
+@contextmanager
+def native_launch_admission():
+    """Publish/bind/resume and app owner shutdown share one process-local fence."""
+    with _lock:
+        yield
+
+
+def close_owner(owner):
+    """Close only after a custom suspended launch has finished publication/resume."""
+    with _lock:
+        owner.close()
+
+
 def close_session():
     global _owner
     with _lock:
@@ -96,7 +109,7 @@ def close_session():
         for resource_id in list(_references):
             _owner.release_attachment(resource_id)  # Shared endpoint references only.
             _references.remove(resource_id)
-        _owner.close()  # Barriers/unknown outcomes refuse; no automatic reconciliation.
+        close_owner(_owner)  # Barriers/unknown outcomes refuse; no automatic reconciliation.
         _owner = None
 
 

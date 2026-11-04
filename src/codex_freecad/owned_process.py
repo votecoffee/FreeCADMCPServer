@@ -168,6 +168,14 @@ def _resume_created_process(api, process, creation):
 
 
 def spawn_owned(command, *, resource_owner=None, **options):
+    """Serialize custom native publication/resume with this app's owner shutdown."""
+    from .resource_ownership import native_launch_admission
+
+    with native_launch_admission():
+        return _spawn_owned(command, resource_owner=resource_owner, **options)
+
+
+def _spawn_owned(command, *, resource_owner=None, **options):
     """Hold the new worker suspended until assigned to its exclusive lifetime job."""
     if os.name != "nt":
         raise OSError("Managed native process containment currently requires Windows")

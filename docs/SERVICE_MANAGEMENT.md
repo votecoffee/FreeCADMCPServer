@@ -9,12 +9,18 @@ whether its backend was validated; metadata availability does not prove CAD heal
 Unresolved or unreadable native receipt history reports degraded and blocks new
 writes before native admission. Receipt metadata reads are bounded to 256 records
 and 256 KiB per record; invalid history remains unknown and requires inspection.
+Custom native reservation, suspended-process binding and resume share a process-local
+app admission fence with supervisor/API-owner shutdown. Closing admission therefore
+cannot interleave between binding and resume. Native claims stay report-only and
+require app-owned drain/reconciliation; failed close outcomes remain failures.
+This fence does not hold another application's global ledger lock across launch.
 Selected/running versions and snapshots remain separate during an immutable update.
 The installed-status shortcut verifies selection and reports **Not reporting** for
 unobserved running health.
 
-Sixteen metadata frontends, each initially limited to 128 MiB committed memory,
-and one lazy native lease share retained state. Four legacy frontend leases remain
+Forty-eight metadata frontends share retained state and one lazy native lease.
+Slots 0..15 reserve 128 MiB and slots 16..47 reserve 96 MiB committed memory.
+Idle builtin metadata reads do not acquire native capacity. Four legacy frontend leases remain
 separate and untouched during an update. Native admission restores the previous
 CAD memory policy before dispatch; it never changes the native process bound. The
 native root job has an actual four-process bound; offline roots permit one process.
