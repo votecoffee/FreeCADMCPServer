@@ -43,6 +43,7 @@ WRITES = frozenset(
         "reload_extensions",
     }
 )
+IDLE_METADATA = frozenset({"status", "list_documents", "list_capabilities", "describe_capability"})
 SUFFIXES = {".fcstd", ".step", ".stp", ".stl", ".brep"}
 
 
@@ -199,6 +200,12 @@ class NativeClient:
                 )
             if self.binding_check is not None:
                 self.binding_check()
+            if self.mode == "headless" and not self.native_admitted and method in IDLE_METADATA:
+                describe_idle = getattr(self.client, "idle_metadata", None)
+                if describe_idle is not None:
+                    metadata = describe_idle(method, **params)
+                    if metadata is not NotImplemented:
+                        return metadata
             if method in WRITES:
                 summary = self.receipt_summary()
                 if summary["state"] == "blocked":

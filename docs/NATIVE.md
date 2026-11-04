@@ -1,5 +1,17 @@
 # Standalone native preparation
 
+## Idle metadata and native state
+
+The standalone headless profile uses its freshly validated installed builtin
+registry for idle status, document listing and capability descriptions. These
+requests create no native worker and acquire no native lease. Idle status reports
+null PID/FreeCAD version and explicitly unassessed native health. No CAD session
+is inferred from installation metadata.
+
+A connection that already owns native work forwards discovery/status to its
+existing backend, preserving the active catalog until a successful reload. Live
+GUI attachments and external extension configurations keep their native path.
+
 ## Releasing native memory
 
 Call `release_native_session` after explicitly saving every open headless document.

@@ -163,7 +163,11 @@ def create_server(
 
     @server.tool(annotations=READ)
     def freecad_status() -> dict:
-        """Check FreeCAD version, backend, workspace, documents and supported operations."""
+        """Read backend status; an idle standalone headless profile reports installed metadata.
+
+        Idle status does not start FreeCAD: backend PID/version are null and native
+        health is unassessed. Active workers and live GUIs report native state.
+        """
         result = call("status")
         if hasattr(client, "resource_status"):
             result = {**result, "resource_ownership": client.resource_status()}

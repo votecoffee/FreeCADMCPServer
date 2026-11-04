@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 26.1103.204010
+
+- Serve idle builtin-only headless status and capability/schema discovery without
+  acquiring native capacity or starting a worker. Validate fresh installed
+  schemas and handlers; explicitly leave native version/health unassessed.
+- Preserve native-backed status, document continuity and the active catalog once
+  work owns a session. Live and external-extension paths retain native dispatch.
+
 ### 26.1103.200234
 
 - Observe late owned-helper departure for up to two seconds after the original

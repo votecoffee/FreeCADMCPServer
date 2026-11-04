@@ -98,6 +98,55 @@ class HeadlessClient:
         self.owns_resource_owner = False
         atexit.register(self.close)
 
+    def idle_metadata(self, method, **params):
+        """Describe the reviewed builtin installation without opening native work.
+
+        Active workers and external extension paths must report through their own
+        native registry. Fresh host snapshots validate builtin handlers/schemas
+        and are closed after each read, so a changed catalog is never cached here.
+        """
+        if self.extension_dirs != []:
+            return NotImplemented
+        if not self.lock.acquire(blocking=False):
+            raise CadError("Native transport is active; metadata read refused")
+        try:
+            if self.process is not None or self.readers or self.failed:
+                return NotImplemented
+            if method == "list_documents":
+                return []  # This headless connection has no active worker.
+            from .extension_runtime import Registry
+
+            registry = Registry()
+            try:
+                if method == "list_capabilities":
+                    return registry.catalog()
+                if method == "describe_capability":
+                    return registry.describe(params["capability"])
+                if method != "status":
+                    return NotImplemented
+                from . import __package_version__, __version__
+                from .engine import OPERATION_KEYS
+
+                return {
+                    "plugin_version": __version__,
+                    "plugin_package_version": __package_version__,
+                    "backend_pid": None,
+                    "freecad_version": None,
+                    "mode": "headless",
+                    "units": "mm, degrees",
+                    "workspace": str(self.workspace),
+                    "documents": [],
+                    "operations": sorted(OPERATION_KEYS),
+                    "extensions": registry.catalog(),
+                    "metadata_source": "installed-builtin-extensions",
+                    "native_session": "not-started",
+                    "native_health": "not-assessed",
+                }
+            finally:
+                registry.active.close()
+        finally:
+            self.lock.release()
+
     def _read(self, stream, replies, response_queue):
         for line in iter(stream.readline, ""):
             if replies and PREFIX in line:

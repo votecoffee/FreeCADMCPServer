@@ -13,6 +13,11 @@ FreeCAD keeps its **standalone MCP server, app-owned Codex plugin and native ski
 library and a **separate Windows management app**. There is no universal Codex plugin or broker
 route to install. The manager is optional; it does not own or migrate CAD documents.
 
+In the standalone builtin-only headless profile, idle status, document listing and
+capability/schema discovery do not start FreeCAD or reserve the native slot. Idle
+status leaves native PID/version null and health unassessed; active sessions keep
+reporting their native state and catalog.
+
 Use `release_native_session` after saving every headless document to free the owned
 FreeCAD worker without closing the MCP connection. Pre-spawn startup refusals
 return newly acquired native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
@@ -24,7 +29,7 @@ Python stays independent of host MCP/Pydantic packages. The Python distribution/
 
 | Connection | Scope | Guide |
 | --- | --- | --- |
-| Standalone native | 27 tools: shared CAD tools plus target review and native workflow; private headless worker or explicitly pinned live bridge | [Native profile](docs/NATIVE.md) |
+| Standalone native | 28 tools: shared CAD tools plus target review, native workflow and session release; private headless worker or explicitly pinned live bridge | [Native profile](docs/NATIVE.md) |
 | Standalone offline | Four tools for FCStd ZIP/XML evidence and bundled schema references; no native CAD | [Offline profile](docs/OFFLINE.md) |
 | Checkout direct | Development API only; not published by the installer | [Connections](docs/CONNECTIONS.md) |
 | Experimental app-owned host | Immutable backend publications, retained contexts and runtime guidance | [Framework guide](docs/FRAMEWORK.md) |

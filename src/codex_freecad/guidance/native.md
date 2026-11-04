@@ -17,8 +17,13 @@ owns one lazy FreeCADCmd worker; live mode attaches only to the explicitly pinne
 Never launch a user GUI, choose another route after failure, or terminate an attached process.
 The read-only offline fallback and any GUI/shared-host acceptance remain separate.
 
-Read this guide and `get_workflow` first. `freecad_status` and native capability calls reserve
-native capacity; use them when native work is needed, not to probe metadata-only readiness.
+Read this guide and `get_workflow` first. In the builtin-only headless profile, idle
+`freecad_status`, `list_documents`, `list_capabilities` and `describe_capability` do not
+start FreeCAD or acquire native capacity. The installed builtin registry is freshly validated
+for catalog/schema reads. Idle status reports null backend PID/FreeCAD version and explicitly
+unassessed native health. It is not a native availability check. Once this connection owns a
+native worker, these calls use its active registry and documents until explicit release.
+Live attachments and external extension configurations still require their native backend.
 Discover the native capability descriptions before modeling.
 Use `review_native_target` before opening an FCStd or choosing a save/export target. It reports
 the exact workspace path and SHA-256, or `absent`, without opening a native document. Native FCStd
@@ -41,7 +46,7 @@ Short registry transactions have a separate 5-second admission deadline. Only lo
 may wait; publication, native operations and uncertain outcomes are never replayed.
 Pre-101538 four-slot owners, if present, are reported separately and remain untouched; their
 old memory policy is not represented as newly capped. Metadata and native capacity are separate. The
-first native call reserves one shared native slot. Call `release_native_session` after saving
+first actual native-state call reserves one shared native slot. Call `release_native_session` after saving
 every headless document to release the owned worker while keeping metadata usable. Release
 compares fresh document revisions, labels and saved file hashes, requires no active transaction
 or unresolved receipt, then verifies natural exit through the original process handle, drained
