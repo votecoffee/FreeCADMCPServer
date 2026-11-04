@@ -6,7 +6,7 @@ import subprocess
 import time
 import uuid
 
-from .process_lifetime import _jobs, _kernel, _make_job, _own_job
+from .process_lifetime import JobCreationRefused, _jobs, _kernel, _make_job, _own_job
 
 
 class OwnedProcess:
@@ -181,12 +181,20 @@ def _spawn_owned(command, *, resource_owner=None, **options):
         raise OSError("Managed native process containment currently requires Windows")
     from .resource_ownership import NativeClaim
 
-    claim = NativeClaim(resource_owner)
     api = _kernel()
-    if not _jobs:
-        _own_job(api, 32)  # Contain startup failures/death before the child-job assignment.
-    job, process = _make_job(api, 8), None
     try:
+        if not _jobs:
+            _own_job(api, 32)  # Contain startup failures/death before the child-job assignment.
+        job = _make_job(api, 8)
+    except JobCreationRefused as exc:
+        from .client import NativeStartupRefused
+
+        # Exact no-handle result, before any native reservation or Popen call.
+        # Configuration/cleanup errors and generic launch failures stay unassessed.
+        raise NativeStartupRefused("Native job allocation refused before process creation") from exc
+    claim, process = None, None
+    try:
+        claim = NativeClaim(resource_owner)
         options["creationflags"] = options.get("creationflags", 0) | 4 | 0x08000000
         options["close_fds"] = True  # No inherited control/job handles or new consoles.
         process = subprocess.Popen(command, **options)
@@ -201,9 +209,10 @@ def _spawn_owned(command, *, resource_owner=None, **options):
         return OwnedProcess(process, api=api, job=job, creation=creation, claim=claim)
     except BaseException:
         try:
-            claim.failed(
-                "Native launch/initialization did not complete; preserve this reservation and inspect the owned process"
-            )
+            if claim is not None:
+                claim.failed(
+                    "Native launch/initialization did not complete; preserve this reservation and inspect the owned process"
+                )
         finally:
             api.CloseHandle(job)
             if process is not None:

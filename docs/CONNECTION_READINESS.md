@@ -39,6 +39,14 @@ claim a global 5 GiB bound while native work or older legacy generations exist. 
 is no native waiting queue: competing native calls return a meaningful busy error.
 Uncertain memory-policy readback retains admission and blocks dispatch/replay.
 
+Native job allocation precedes the durable native reservation. If Windows
+`CreateJobObject` returns no handle before process creation, the adapter restores
+the metadata memory reservation and returns only its newly acquired native lease.
+It creates no native claim or mutation receipt. Generic creation, allocated-job
+configuration/cleanup and rollback failures remain unassessed and retain admission;
+missing PIDs are never used to infer a safe refusal. Existing uncertain rows remain
+intact. The launch/resume and owner-shutdown fence covers the complete launch path.
+
 The same pool and indices account for existing 26.1024.101538 and new owners;
 never create another pool to hide their overlap. Earlier four-slot `frontends`
 and `native-frontends` leases belong to their live legacy owners. Never clear,

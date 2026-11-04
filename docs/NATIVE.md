@@ -26,7 +26,10 @@ Opened documents must also be explicitly saved before headless release.
 A startup refusal proven to occur before process creation returns newly acquired
 native admission after restoring the metadata memory reservation. Missing or
 changed executables and failed pre-launch preparation do not reserve capacity
-until disconnect. An attempted launch or uncertain rollback still retains it.
+until disconnect. Windows job allocation that returns no handle also returns
+admission before creating a native reservation. Generic process creation and
+allocated-job configuration/cleanup failures are not classified by missing PIDs;
+they and uncertain rollback still retain capacity and existing records.
 After the original worker exits, release observes the retained job for up to two
 seconds so late helpers can depart naturally; a timeout, failed observation or
 forced termination keeps ownership and capacity for inspection.
@@ -88,7 +91,7 @@ not infer a verified rollback from an error string. An explicit native recovery 
 the original result before resuming writes. Receipt inspection and state preservation are available;
 automatic reconciliation or acknowledgement is deliberately absent.
 
-Up to 16 memory-budgeted metadata connections can initialize, list tools, read guides and review file targets in
+Up to 48 memory-budgeted metadata connections can initialize, list tools, read guides and review file targets in
 one state directory without reserving native capacity. The first native call acquires the same
 single `native-pilot` lease used by earlier releases. A competing native call returns a busy error
 before backend dispatch or receipt creation; it does not close that frontend or queue a retry.
@@ -99,7 +102,7 @@ The owning connection retains its lease and native documents between calls. Save
 that connection to release capacity. Failed backend cleanup retains the lease; process death
 releases its OS lock while existing process containment and uncertain receipts remain in force.
 Do not create separate state roots to bypass the shared worker limit.
-Each new metadata-only job has a 128 MiB commit limit. The native lease restores the prior
+Metadata slots 0-15 have a 128 MiB commit limit; slots 16-47 have a 96 MiB limit. The native lease restores the prior
 CAD memory policy before dispatch. Legacy live connections stay in their original pool.
 See [connection readiness and budgets](CONNECTION_READINESS.md).
 

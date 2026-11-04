@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 26.1103.233936
+
+- Allocate native jobs before publishing the durable native claim. Return newly
+  acquired admission when Windows returns no job handle before process creation,
+  after restoring the metadata memory reservation. Preserve generic launch,
+  allocated-handle cleanup and uncertain-write protections, caps and pins.
+
 ### 26.1103.231307
 
 - Use app-owned outer stdio pumps for native and offline frontends. Release raw

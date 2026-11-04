@@ -392,11 +392,15 @@ def restore_metadata_memory_budget():
         _metadata_memory = True
 
 
+class JobCreationRefused(OSError):
+    """CreateJobObject returned no handle; no job needs cleanup for this call."""
+
+
 def _make_job(api, limit):
 
     job = api.CreateJobObjectW(None, None)
     if not job:
-        raise OSError("Cannot create FreeCAD process ownership job")
+        raise JobCreationRefused("Cannot create FreeCAD process ownership job")
     info = _extended_layout()()
     info.basic.flags = 0x2000 | 0x8  # KILL_ON_JOB_CLOSE | ACTIVE_PROCESS
     info.basic.active_processes = limit

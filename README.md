@@ -19,8 +19,9 @@ status leaves native PID/version null and health unassessed; active sessions kee
 reporting their native state and catalog.
 
 Use `release_native_session` after saving every headless document to free the owned
-FreeCAD worker without closing the MCP connection. Pre-spawn startup refusals
-return newly acquired native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
+FreeCAD worker without closing the MCP connection. Proven startup refusals before
+process creation, including job allocation that returns no handle, return newly acquired
+native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
 ownership; live mode detaches from the user GUI. See [native lifecycle](docs/NATIVE.md).
 
 The host dependency is pinned to `universal-codex-tools==26.1103.174507` and MCP `2.3.0`. FreeCAD's bundled

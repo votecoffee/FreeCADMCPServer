@@ -297,7 +297,7 @@ class NativeClient:
                 and receipt is None
             ):
                 # Positive adapter evidence, not PID absence or an exception string.
-                # No native launch helper or mutation was reached by this call.
+                # The adapter proved no process creation or mutation was reached.
                 try:
                     from .process_lifetime import restore_metadata_memory_budget
 
