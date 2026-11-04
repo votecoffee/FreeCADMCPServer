@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import stat
 from importlib.metadata import distributions
 from pathlib import Path
 
@@ -14,16 +15,16 @@ from .offline_interpreter import pe_identity, windowless_interpreter
 def inventory(root):
     result, total = {}, 0
     for path in sorted(root.rglob("*")):
-        if (
-            path.is_symlink()
-            or getattr(path.stat(follow_symlinks=False), "st_file_attributes", 0) & 0x400
-        ):
+        # One fresh, non-following sample supplies all metadata checks. Every
+        # file is still read and hashed; no prior closure or cached stat is trusted.
+        info = path.stat(follow_symlinks=False)
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
             raise ValueError("Offline runtime cannot contain links or junctions")
         if "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
             raise ValueError("Offline runtime must contain wheel sources without bytecode caches")
-        if not path.is_file():
+        if not stat.S_ISREG(info.st_mode):
             continue
-        total += path.stat().st_size
+        total += info.st_size
         if len(result) >= 20000 or total > 256 * 1024 * 1024:
             raise ValueError("Offline runtime exceeds its file/byte budget")
         result[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -78,7 +79,7 @@ def generate(workspace, output, runtime, *, python=None, state=None, registry=No
     (output / "closure.json").write_bytes(manifest)
     launcher = (
         '"""Generated immutable offline entry; use paired real pythonw.exe -I -S -B."""\n'
-        "import ctypes,hashlib,io,json,msvcrt,os,struct,sys,threading,traceback\nfrom contextlib import contextmanager\nfrom pathlib import Path\n"
+        "import ctypes,hashlib,io,json,msvcrt,os,stat,struct,sys,threading,traceback\nfrom contextlib import contextmanager\nfrom pathlib import Path\n"
         "root=Path(__file__).resolve().parent\n"
         "with (root/'closure.json').open('rb') as stream: raw=stream.read(8*1024*1024+1)\n"
         f"if hashlib.sha256(raw).hexdigest() != {manifest_hash!r}:\n"
@@ -102,12 +103,13 @@ def generate(workspace, output, runtime, *, python=None, state=None, registry=No
         f"with root_lifetime({str(state)!r}):\n"
         "    total=0\n"
         "    for p in runtime.rglob('*'):\n"
-        "        if p.is_symlink() or getattr(p.stat(follow_symlinks=False),'st_file_attributes',0)&0x400:\n"
+        "        info=p.stat(follow_symlinks=False)\n"
+        "        if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&0x400:\n"
         "            raise RuntimeError('Offline runtime link/junction refused')\n"
         "        if '__pycache__' in p.parts or p.suffix in ('.pyc','.pyo'):\n"
         "            raise RuntimeError('Offline runtime bytecode cache refused')\n"
-        "        if p.is_file():\n"
-        "            total+=p.stat().st_size\n"
+        "        if stat.S_ISREG(info.st_mode):\n"
+        "            total+=info.st_size\n"
         "            if len(actual)>=20000 or total>256*1024*1024: raise RuntimeError('Offline runtime budget exceeded')\n"
         "            with p.open('rb') as stream: actual[p.relative_to(runtime).as_posix()]=hashlib.file_digest(stream,'sha256').hexdigest()\n"
         "    if actual != closure['files']:\n"
