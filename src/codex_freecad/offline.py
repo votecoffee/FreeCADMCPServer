@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
@@ -14,6 +13,7 @@ from . import __package_version__, __version__
 from .offline_files import bundled_capabilities, inspect_fcstd
 from .offline_interpreter import inherited_stdio, require_windowless_root
 from .offline_session import Admission, offline_session, run_offline
+from .stdio_transport import AppMCPServer as MCPServer
 
 PROFILE = "direct-standalone-offline"
 TOOLS = (

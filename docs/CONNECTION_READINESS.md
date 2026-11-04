@@ -5,6 +5,19 @@ Package installation, fresh protocol use, concurrent availability, host activati
 and native CAD acceptance are separate evidence layers. Keep actual process
 identities, settings backups, measurements and personal reports outside Git.
 
+## Completed stdio payloads
+
+The app-owned stdio provider drops delivered raw lines, typed messages, encoded
+replies and outgoing sender contexts before waiting for more work. Input uses
+direct `readline()` so an async iterator cannot retain its previously yielded
+line. Parse errors, final unterminated frames and EOF keep their existing behavior.
+Incoming context propagation remains available to SDK handlers.
+
+The pinned SDK remains the single FD 0/1 claim and restoration authority; the
+app uses its existing private wire duplicates, diversion and non-owning text
+wrappers. SDK files and global site-packages are not patched. In-process/HTTP
+behavior, lazy native admission and the custom owner shutdown fence are unchanged.
+
 ## Connection and native budgets
 
 Multiple open chats are ordinary demand. The native standalone design budgets

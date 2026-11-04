@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import anyio
-from mcp.server import CacheHint, MCPServer
+from mcp.server import CacheHint
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ImageContent, ToolAnnotations
@@ -19,6 +19,7 @@ from . import __version__
 from .client import HeadlessClient, LiveClient
 from .native_session import NativeCapacityError, NativePolicyError
 from .schemas import Edit
+from .stdio_transport import AppMCPServer as MCPServer
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)

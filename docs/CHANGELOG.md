@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 26.1103.231307
+
+- Use app-owned outer stdio pumps for native and offline frontends. Release raw
+  input lines, decoded messages, encoded replies and completed output sender
+  contexts before idle waits; preserve incoming request context propagation.
+- Keep MCP 2.3.0 descriptor claim/diversion/restoration helpers, dispatch, wire
+  behavior, frame limits, owner handles and native lifecycle fences unchanged.
+
 ### 26.1103.205445
 
 - Serialize custom suspended native reservation, binding and resume with app-owned
