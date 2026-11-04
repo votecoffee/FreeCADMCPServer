@@ -36,6 +36,10 @@ The framework closes lock-file handles when preparation fails before admission.
 The installer migrates only reviewed prior launcher bytes and keeps old runtimes.
 Startup retains complete runtime verification while avoiding repeated metadata
 queries for each file; all file contents remain freshly hashed.
+New process-generation and session journals use owner-addressed, sharded history
+under the existing native state root. Retained historical records no longer
+consume live connection admission. Legacy records and uncertainty barriers remain
+in place, with exact-owner recovery lookup across all supported layouts.
 
 | Connection | Scope | Guide |
 | --- | --- | --- |

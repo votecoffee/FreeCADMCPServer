@@ -405,12 +405,13 @@ def test_missing_committed_transaction_is_not_recreated(tmp_path):
     assert snapshot(tmp_path) == before and not (root / ("a" * 32)).exists()
 
 
-def test_journal_full_admission_archives_before_new_generation(tmp_path, monkeypatch):
+def test_journal_new_storage_preserves_full_legacy_history(tmp_path, monkeypatch):
     from codex_freecad.generation_journal import GenerationJournal
 
     current = history.prepare_history(tmp_path)
     pair(current)
     fill(current)
+    original = snapshot(current)
     ledger = Ledger()
     owner = SimpleNamespace(
         ledger=ledger, owner_id="f" * 32, identity=SimpleNamespace(model_dump=lambda **k: {})
@@ -420,8 +421,9 @@ def test_journal_full_admission_archives_before_new_generation(tmp_path, monkeyp
     journal.start()
     journal.close("closed")
     assert journal.path.exists()
-    assert len(list(journal.path.parent.glob("*.json"))) == 256
-    assert (current / "frontend-history-archive/index.json").exists()
+    assert len(list(journal.path.parent.glob("*.json"))) == 1
+    assert snapshot(current) == original
+    assert journal.path.is_relative_to(history.indexed_history_root(tmp_path))
 
 
 def test_legacy_full_history_does_not_replace_native_state_or_block_current_history(
@@ -439,8 +441,10 @@ def test_legacy_full_history_does_not_replace_native_state_or_block_current_hist
     monkeypatch.setattr(journal, "sample", lambda: journal.path.write_bytes(b'{"new":"active"}'))
     journal.start()
     journal.close("closed")
-    assert journal.state == tmp_path and journal.history == history.history_root(tmp_path)
-    assert journal.path.parent == history.history_root(tmp_path) / "process-generations"
+    assert journal.state == tmp_path and journal.history == history.indexed_history_root(tmp_path)
+    assert journal.path == history.history_record_path(
+        tmp_path, "process-generations", owner.owner_id
+    )
     after = snapshot(tmp_path)
     assert all(after[name] == raw for name, raw in original.items())
     assert len(list((tmp_path / "process-generations").glob("*.json"))) == 256

@@ -114,12 +114,27 @@ Initialization uses the original history-admission lock and a layout record boun
 to that native state. A nonempty uninitialized namespace, missing layout or changed
 binding refuses before publication; existing files are never adopted or repaired.
 
-Both legacy and current history directories have a 256-JSON-record bound each;
-the fixed migration permits at most 512 JSON rows of each kind across the two
-locations, without increasing the admission bound of either namespace. Before
-publishing a new generation at the current namespace's bound,
-the history-admission lock, original recovery fence and resource-ledger/publication
-locks cover a bounded archive transaction. At most 16 matching pairs are eligible.
+New process-generation and native-session records use
+`frontend-history-v2/<kind>/<owner-id-prefix>/<owner-id>.json` beneath the same
+native state root. A state-bound layout marker and private directory checks
+protect this deterministic owner index. New owner publication uses the original
+history-admission lock and refuses duplicate identities. It does not enumerate
+historical generations, require eligible archival candidates or use historical
+file counts as live capacity. Existing live metadata/native slots and memory
+limits remain unchanged; no native grant or operation moves to another state root.
+
+Recovery reads the unique exact owner record through the original flat layout,
+`frontend-history-v1` and the indexed layout, rejecting duplicates instead of
+choosing one. Existing records remain at their original paths. New startup still
+validates legacy layout bindings and archive receipts; unresolved archive
+transactions remain barriers. Older releases cannot read the indexed layout and
+must preserve unfamiliar claims as unverified. Reconnecting to an older runtime
+can encounter its original historical ceiling; selecting an older runtime does
+not migrate the new records back.
+
+The legacy retention policy remains available for explicit maintenance; it is
+not part of new connection admission. Under its existing history/recovery and
+resource-ledger/publication fences, at most 16 matching pairs are eligible.
 The original closed-session policy requires closed, schema-valid headless metadata,
 with only the original supervisor ever
 observed, a verified four-process job inventory, no native receipt directory and

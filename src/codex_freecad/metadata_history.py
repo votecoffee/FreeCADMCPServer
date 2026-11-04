@@ -132,26 +132,98 @@ def _verify_layout(root, state):
         raise ValueError("Frontend history native-state binding differs; preserve without repair")
 
 
-def read_generation(state, owner_id):
-    """Read the unique original or current generation without moving recovery evidence."""
+def indexed_history_root(state):
+    """Durable owner-addressed storage, separate from bounded live admission."""
+    return Path(state) / "frontend-history-v2"
+
+
+def history_record_path(state, kind, owner_id):
     if not isinstance(owner_id, str) or not _TOKEN.fullmatch(owner_id):
         raise ValueError("Invalid recovery generation identity")
+    if kind not in {"process-generations", "native-sessions"}:
+        raise ValueError("Invalid frontend history record kind")
+    return indexed_history_root(state) / kind / owner_id[:2] / (owner_id + ".json")
+
+
+def _indexed_layout(state):
+    return {
+        "schema_version": 2,
+        "native_state_root": str(Path(state).absolute()),
+        "addressing": "owner-id-prefix-2",
+    }
+
+
+def _verify_indexed_layout(root, state):
+    value = _json(_read(root / "layout.json", 4096)[0])
+    if type(value.get("schema_version")) is not int or value != _indexed_layout(state):
+        raise ValueError("Indexed history native-state binding differs; preserve without repair")
+
+
+def prepare_indexed_history(state):
+    """Validate old barriers, then add storage without moving or reclassifying history.
+
+    The caller holds the original history-admission lock. Native receipts, ledger
+    identity, live/kernel slots and their limits remain at the original state root.
+    """
+    legacy = prepare_history(state)
+    for source in (Path(state), legacy):
+        archive = source / "frontend-history-archive"
+        if os.path.lexists(archive):
+            ensure_private(archive)
+            _index(archive, source, Path(state))  # Unresolved archive barriers still refuse.
+    root = indexed_history_root(state)
+    ensure_private(root)
+    marker = root / "layout.json"
+    if os.path.lexists(marker):
+        _verify_indexed_layout(root, state)
+    else:
+        if any(root.iterdir()):
+            raise RuntimeError("Uninitialized indexed history exists; preserve without adoption")
+        from universal_tools.resources import durable_json
+
+        durable_json(marker, _indexed_layout(state))
+    return root
+
+
+def _record_locations(state, kind, owner_id, pins):
+    indexed = history_record_path(state, kind, owner_id)
     matches = []
+    for root in (Path(state), history_root(state), indexed_history_root(state)):
+        if not os.path.lexists(root):
+            continue
+        if root == history_root(state):
+            _verify_layout(root, state)
+        elif root == indexed_history_root(state):
+            _verify_indexed_layout(root, state)
+        folder = indexed.parent if root == indexed_history_root(state) else root / kind
+        if not os.path.lexists(folder):
+            continue
+        pin = _open_directory(folder, create=False)
+        pins.callback(pin.close)
+        pin.read()
+        path = folder / (owner_id + ".json")
+        if os.path.lexists(path):
+            matches.append(path)
+    if len(matches) > 1:
+        raise RuntimeError("Ambiguous recovery generation; preserve all original records")
+    return matches
+
+
+def reserve_history_record(state, kind, owner_id):
+    """Choose a new owner address under the caller's original history lock."""
+    path = history_record_path(state, kind, owner_id)
+    prepare_indexed_history(state)
     with ExitStack() as pins:
-        for root in (Path(state), history_root(state)):
-            folder = root / "process-generations"
-            if not os.path.lexists(folder):
-                continue
-            if root != Path(state):
-                _verify_layout(root, state)
-            pin = _open_directory(folder, create=False)
-            pins.callback(pin.close)
-            pin.read()
-            path = folder / (owner_id + ".json")
-            if os.path.lexists(path):
-                matches.append(path)
-        if len(matches) > 1:
-            raise RuntimeError("Ambiguous recovery generation; preserve both original records")
+        if _record_locations(state, kind, owner_id, pins):
+            raise RuntimeError("Frontend history owner already exists; preserve original evidence")
+    ensure_private(path.parent)
+    return path
+
+
+def read_generation(state, owner_id):
+    """Exact lookup through both legacy layouts and the indexed owner address."""
+    with ExitStack() as pins:
+        matches = _record_locations(state, "process-generations", owner_id, pins)
         return _json(_read(matches[0], 256 * 1024)[0]) if matches else None
 
 

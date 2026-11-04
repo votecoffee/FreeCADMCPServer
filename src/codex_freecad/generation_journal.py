@@ -13,10 +13,11 @@ import uuid
 from pathlib import Path
 
 from .metadata_history import (
-    history_root,
+    history_record_path,
+    indexed_history_root,
     metadata_retention_contract,
-    prepare_history,
     read_generation,
+    reserve_history_record,
 )
 from .process_lifetime import ProcessSlots, process_tree_snapshot
 
@@ -29,8 +30,8 @@ class GenerationJournal:
         self.seen = {}
         self.thread = None
         self.admitted = False
-        self.history = history_root(self.state)
-        self.path = self.history / "process-generations" / (owner.owner_id + ".json")
+        self.history = indexed_history_root(self.state)
+        self.path = history_record_path(self.state, "process-generations", owner.owner_id)
         self.record = {
             "schema_version": 1,
             "owner_id": owner.owner_id,
@@ -88,17 +89,9 @@ class GenerationJournal:
             timeout=5,
             label="FreeCAD generation history writer contention (5 second deadline)",
         ):
-            from .metadata_history import retain_closed_metadata_locked
-
-            prepare_history(self.state)
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            retain_closed_metadata_locked(self.owner, self.history, receipt_state=self.state)
-            if len(list(self.path.parent.glob("*.json"))) >= 256:
-                raise RuntimeError(
-                    "Process generation history full; retain/archive original evidence"
-                )
-            if self.path.exists():
-                raise RuntimeError("Process generation already exists")
+            self.path = reserve_history_record(
+                self.state, "process-generations", self.owner.owner_id
+            )
             self.admitted = True
             self.sample()
         self.thread = threading.Thread(target=self._poll, daemon=True)

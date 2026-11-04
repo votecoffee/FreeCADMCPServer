@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 26.1104.092738
+
+- Remove the historical 256-file ceiling from new generation/session admission.
+  Store new journals by exact owner ID in a two-character shard under
+  `frontend-history-v2` at the original native state root. Preserve original and
+  v1 records, native receipts, ledger paths, live slot/memory limits and barriers.
+- Read generations by exact owner ID across both legacy layouts and the indexed
+  layout; reject ambiguous duplicates, owner reuse, invalid layout bindings and
+  unresolved archive transactions. Startup does not archive or reclassify old rows.
+
 ### 26.1104.025346
 
 - Reuse one fresh non-following stat per entry for link/reparse, file-type and
