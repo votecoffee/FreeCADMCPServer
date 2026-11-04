@@ -99,16 +99,14 @@ Native data, receipts and transaction bodies are not repaired or replayed.
 
 ### Closed discovery history
 
-New frontend records use `frontend-history-v1/native-sessions` and
-`frontend-history-v1/process-generations` beneath the original state. This is one
-fixed compatibility namespace, not a new backend state, a per-release namespace
-or an automatically rotating directory. Original legacy histories remain intact;
-recovery reads the unique matching owner in either location and refuses duplicate
-owner IDs. Legacy and current native receipts, resource records, workspace and
-native/metadata capacity locks retain their original configured paths. Native
-activation still checks the original receipt barriers and native lease. A full
-legacy history does not prevent cheap new discovery, and its unknown entries do
-not become closed or successful merely because a new frontend connects.
+Earlier releases wrote records to `frontend-history-v1/native-sessions` and
+`frontend-history-v1/process-generations` beneath the original state. This fixed
+compatibility namespace and the original flat histories remain intact. Neither
+is a replacement native state, a per-release namespace or an automatically
+rotating directory. Native receipts, resource records, workspace and native/
+metadata capacity locks retain their original configured paths. Native activation
+still checks the original receipt barriers and native lease. Unknown historical
+entries do not become closed or successful merely because a new owner connects.
 
 Initialization uses the original history-admission lock and a layout record bound
 to that native state. A nonempty uninitialized namespace, missing layout or changed
@@ -188,8 +186,8 @@ image and exact-generation checks; changed bytes are ineligible. Unlisted old
 records remain protected even if their owners later disappear. The app rechecks
 the allowlist revision before publication and commit. There is no permission to
 change original outcomes, replay work, require live metadata peers to exit, or
-repeat a manual zero-occupancy archival loop. After approved bootstrap pairs free
-space, new contracted generations support the same bounded automatic retention.
+repeat a manual zero-occupancy archival loop. Such approvals concern only legacy
+maintenance; indexed owner publication does not require freeing an old row.
 
 Legacy eligibility is limited to the reviewed before-resume inventory/claim
 implementations in 26.1024.101538 and 26.1026.150856. New sessions publish policy-1
@@ -206,11 +204,12 @@ and after. A private `frontend-history-archive` holds the index, durable per-fil
 intent/readback receipts and byte-identical before-images. The receipt states
 that physical exit is unobserved: absence or PID reuse is not exit zero.
 
-Current-history archival is bounded to 256 transactions and 64 MiB of original plus before-image
+Legacy-history archival is bounded to 256 transactions and 64 MiB of original plus before-image
 payloads. Index and individual receipts each have a 128 KiB read bound. At most
 4,096 archived pairs can remain beside each counted namespace; directory scans
 are bounded accordingly. This is retained evidence, not deletion or an unlimited
-history policy. Capacity exhaustion refuses with the original evidence intact.
+history policy. Exhaustion refuses further legacy archival with original evidence
+intact; an already-full committed archive does not consume new owner admission.
 Pending transactions, changed committed receipts, revision drift and failed moves
 freeze further admission, even if a partial move has freed a slot. There is no
 automatic retry, rollback, overwrite, ACL repair or native-operation replay.
