@@ -1,0 +1,20 @@
+{
+  "format": "edited native viewport demonstration",
+  "duration_ms": 22000,
+  "motion": "Every original native joint pose and frame duration, replayed twice",
+  "timing": "Presentation pacing; not wall-clock modeling performance",
+  "source_examples": [
+    "examples/planetary_gearbox.py",
+    "examples/movable_planetary.py"
+  ],
+  "input_sha256": {
+    "PlanetaryGearbox.png": "d9163d9dd0cc7e18994610d2ce5b9bfc6c62fb49151caa60cf015b55eb8b34eb",
+    "PlanetaryGearbox-Exploded.png": "dc62f2c6242a7df6f5fbb2cd66674b35d3a4a29b7392cd3abe4606d640ed50c2",
+    "PlanetaryGearbox-Motion.gif": "46d89e4e1303ffffdaa74bd62915a7a0b3aaafd510b91665cf129af29c2f0f1b",
+    "PlanetaryGearbox-Movable.png": "57be052ce529b5de7c079789dea25877582a6bfaf8576bcdc9e9d739072de82c"
+  },
+  "output_sha256": {
+    "pipeline.gif": "8566ed9d05dbdef2dd9c194725a6009ea758814ad50366ebe17f51b106bff21e",
+    "planetary-gearbox.png": "d9163d9dd0cc7e18994610d2ce5b9bfc6c62fb49151caa60cf015b55eb8b34eb"
+  }
+}

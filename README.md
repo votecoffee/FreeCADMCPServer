@@ -4,13 +4,17 @@
 
 Local MCP tools for live and headless FreeCAD modeling.
 
+[**Download the Windows installer**](https://github.com/votecoffee/FreeCADMCPServer/releases/latest/download/FreeCADMCPServer-windows-x64-setup.exe) · [Releases and checksums](https://github.com/votecoffee/FreeCADMCPServer/releases) · [Windows setup guide](docs/WINDOWS_RELEASE.md)
+
+![Planetary gearbox generated with the shared CAD engine, rendered in FreeCAD](assets/media/planetary-gearbox.png)
+
+Native FreeCAD viewport preview. [Watch the 22-second CAD pipeline demo](#demo).
+
 Create, inspect and edit native FreeCAD models from an MCP client such as Codex, or from Python. Use an open FreeCAD window for visible editing or a persistent FreeCADCmd worker for background modeling. Both backends share the same modeling engine, validation and file protections. No OpenAI API key is required for MCP or direct Python use.
 
 Features include reloadable hole and fastener tools, parametric modeling, movable assemblies,
 saved joint couplings, interference checks, design requirements, bills of materials, parameter
 studies and dimensioned TechDraw sheets. See [engineering extensions](docs/ENGINEERING.md).
-
-[**Download the Windows installer**](https://github.com/votecoffee/FreeCADMCPServer/releases/latest/download/FreeCADMCPServer-windows-x64-setup.exe) · [Releases and checksums](https://github.com/votecoffee/FreeCADMCPServer/releases) · [Windows setup guide](docs/WINDOWS_RELEASE.md)
 
 The Windows download bundles the app and its pinned dependencies. Install Python 3.13 x64
 and FreeCAD first. Choose Codex registration during setup or use the standalone MCP/Python
@@ -33,6 +37,7 @@ and the [changelog](docs/CHANGELOG.md) for release details.
 
 ## Table of Contents
 
+- [Demo](#demo)
 - [Background](#background)
 - [Install](#install)
 - [Usage](#usage)
@@ -42,6 +47,15 @@ and the [changelog](docs/CHANGELOG.md) for release details.
 - [Maintainers](#maintainers)
 - [Contributing](#contributing)
 - [License](#license)
+
+## Demo
+
+![22-second native CAD pipeline: build, explode, drive joints and export](assets/media/pipeline.gif)
+
+An edited demonstration assembled from genuine FreeCAD viewport renders and native
+joint-motion frames. It shows a planetary assembly workflow; the stage timing is for
+presentation. See [media provenance and reproduction](assets/media/README.md), or run
+[`Capture-Demo.cmd`](Capture-Demo.cmd) yourself for a fresh application-window recording.
 
 ## Background
 
@@ -231,6 +245,7 @@ Prepare a development environment explicitly, including the reviewed framework w
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install C:\Packages\universal_codex_tools-26.1103.235526-py3-none-any.whl
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,managed]"
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .\framework-host
 ```
 
 Source-generated macros and experimental host publications remain development workflows. Their

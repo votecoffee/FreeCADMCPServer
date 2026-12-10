@@ -8,6 +8,8 @@
   exact prebuilt-wheel/source verification, optional Codex registration and Start menu entry.
 - Add an operator-run 22-second native FreeCAD pipeline recorder and headless save/reopen check.
 - Add an original connected-cube project logo and GitHub social-preview artwork.
+- Lead the README with a native CAD preview, Windows download and 22-second edited
+  viewport pipeline demonstration, with reproducible media generation and hash provenance.
 
 ### 26.1104.092738
 
