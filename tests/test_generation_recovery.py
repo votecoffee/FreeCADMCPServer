@@ -8,6 +8,7 @@ import pytest
 
 from codex_freecad.generation_journal import GenerationJournal, reconcile_dead_claims
 from codex_freecad.metadata_history import prepare_history
+from codex_freecad.private_directories import ensure_private
 from codex_freecad.resource_ownership import APPLICATION_ID
 
 resources = pytest.importorskip("universal_tools.resources")
@@ -183,12 +184,16 @@ def test_live_unknown_unbound_and_legacy_claims_are_reported_and_preserved(tmp_p
 def test_refused_generation_start_does_not_publish_during_cleanup(tmp_path):
     _, _, owner = rig(tmp_path)
     journal = GenerationJournal(owner, tmp_path / "state")
-    prepare_history(tmp_path / "state")
-    journal.path.parent.mkdir(parents=True)
-    for index in range(256):
-        (journal.path.parent / f"retained-{index}.json").write_bytes(b'{"preserve":true}')
-    with pytest.raises(RuntimeError, match="history full"):
+    legacy = prepare_history(tmp_path / "state") / "process-generations"
+    ensure_private(legacy)
+    retained = legacy / (owner.owner_id + ".json")
+    original = b'{"preserve":true}'
+    retained.write_bytes(original)
+    # Indexed storage has no history ceiling. Reusing an exact owner address is
+    # still refused, including when its retained record is in the legacy layout.
+    with pytest.raises(RuntimeError, match="owner already exists"):
         journal.start()
     journal.close("uncertain")
     assert not journal.path.exists()
-    assert len(list(journal.path.parent.glob("*.json"))) == 256
+    assert retained.read_bytes() == original
+    assert list(legacy.glob("*.json")) == [retained]
