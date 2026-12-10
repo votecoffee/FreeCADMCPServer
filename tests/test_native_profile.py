@@ -267,7 +267,7 @@ def test_native_hard_exit_occurs_after_cleanup_and_failure_exits_one(monkeypatch
 
 
 def test_explicit_executable_pin_refuses_before_native_launch(tmp_path, monkeypatch):
-    from codex_freecad.client import HeadlessClient
+    from codex_freecad.client import HeadlessClient, NativeStartupRefused
 
     executable = tmp_path / "FreeCADCmd.exe"
     executable.write_bytes(b"harmless non-executable fixture")
@@ -275,8 +275,10 @@ def test_explicit_executable_pin_refuses_before_native_launch(tmp_path, monkeypa
     monkeypatch.setattr(
         "codex_freecad.owned_process.spawn_owned", lambda *a, **k: pytest.fail("launched")
     )
-    with pytest.raises(CadError, match="executable changed"):
+    with pytest.raises(NativeStartupRefused, match="before process creation") as caught:
         client._start()
+    assert isinstance(caught.value.__cause__, CadError)
+    assert "executable changed" in str(caught.value.__cause__)
     assert client.process is None
 
 
