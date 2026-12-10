@@ -4,11 +4,13 @@ import base64
 import csv
 import hashlib
 import io
+import json
 import zipfile
 
 import pytest
 
-from codex_freecad.runtime_builder import extract_wheel, wheel_files
+from codex_freecad import __package_version__
+from codex_freecad.runtime_builder import build_wheel, extract_wheel, release_wheel, wheel_files
 
 
 def wheel(tmp_path, *, member="fixture/code.py", wrong_record=False):
@@ -62,3 +64,67 @@ def test_unreviewed_archive_and_bad_record_are_rejected(tmp_path):
         wheel_files(path, expected)
     with pytest.raises(ValueError, match="reviewed SHA"):
         wheel_files(path, "0" * 64)
+
+
+def release_fixture(tmp_path):
+    package = tmp_path / "src/codex_freecad"
+    package.mkdir(parents=True)
+    (package / "fixture.py").write_bytes(b"# Released native source\n")
+    files = {"codex_freecad/fixture.py": (package / "fixture.py").read_bytes()}
+    record = f"codex_freecad-{__package_version__}.dist-info/RECORD"
+    rows = []
+    for name, data in files.items():
+        encoded = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+        rows.append([name, "sha256=" + encoded, str(len(data))])
+    rows.append([record, "", ""])
+    text = io.StringIO(newline="")
+    csv.writer(text).writerows(rows)
+    files[record] = text.getvalue().encode()
+    wheelhouse = tmp_path / "wheelhouse"
+    wheelhouse.mkdir()
+    path = wheelhouse / f"codex_freecad-{__package_version__}-py3-none-any.whl"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    manifest = tmp_path / "release-manifest.json"
+    receipt = {
+        "schema_version": 1,
+        "source_commit": "a" * 40,
+        "package_version": __package_version__,
+        "app_wheel": path.name,
+        "app_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+    manifest.write_text(json.dumps(receipt))
+    return manifest, path, receipt
+
+
+def test_prebuilt_release_does_not_require_git_or_build_tools(tmp_path):
+    manifest, path, receipt = release_fixture(tmp_path)
+    assert build_wheel(tmp_path, tmp_path / "unused") == (path, receipt["source_commit"], [])
+    (tmp_path / "src/codex_freecad/fixture.py").write_bytes(b"# Changed source\n")
+    with pytest.raises(ValueError, match="differs from shipped"):
+        release_wheel(tmp_path, manifest)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("app_wheel", "../outside.whl"),
+        ("source_commit", "not-a-commit"),
+        ("package_version", "0.0.0"),
+        ("app_sha256", "0" * 64),
+    ],
+)
+def test_prebuilt_release_rejects_changed_manifest(tmp_path, field, value):
+    manifest, _, receipt = release_fixture(tmp_path)
+    receipt[field] = value
+    manifest.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError):
+        release_wheel(tmp_path, manifest)
+
+
+def test_release_manifest_cannot_bypass_development_checkout_checks(tmp_path):
+    release_fixture(tmp_path)
+    (tmp_path / ".git").mkdir()
+    with pytest.raises(ValueError, match="development checkout"):
+        build_wheel(tmp_path, tmp_path / "unused")

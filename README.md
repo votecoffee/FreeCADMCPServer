@@ -1,5 +1,7 @@
 # FreeCADMCPServer
 
+<img src="assets/branding/logo.svg" alt="FreeCADMCPServer connected CAD cube" width="72">
+
 Local MCP tools for live and headless FreeCAD modeling.
 
 Create, inspect and edit native FreeCAD models from an MCP client such as Codex, or from Python. Use an open FreeCAD window for visible editing or a persistent FreeCADCmd worker for background modeling. Both backends share the same modeling engine, validation and file protections. No OpenAI API key is required for MCP or direct Python use.
@@ -8,84 +10,26 @@ Features include reloadable hole and fastener tools, parametric modeling, movabl
 saved joint couplings, interference checks, design requirements, bills of materials, parameter
 studies and dimensioned TechDraw sheets. See [engineering extensions](docs/ENGINEERING.md).
 
-FreeCAD keeps its **standalone MCP server, app-owned Codex plugin and native skills**. The
-[CodexMCPBroker project](https://github.com/votecoffee/CodexMCPBroker) supplies the shared framework
-library and a **separate Windows management app**. There is no universal Codex plugin or broker
-route to install. The manager is optional; it does not own or migrate CAD documents.
+[**Download the Windows installer**](https://github.com/votecoffee/FreeCADMCPServer/releases/latest/download/FreeCADMCPServer-windows-x64-setup.exe) · [Releases and checksums](https://github.com/votecoffee/FreeCADMCPServer/releases) · [Windows setup guide](docs/WINDOWS_RELEASE.md)
 
-In the standalone builtin-only headless profile, idle status, document listing and
-capability/schema discovery do not start FreeCAD or reserve the native slot. Idle
-status leaves native PID/version null and health unassessed; active sessions keep
-reporting their native state and catalog.
+The Windows download bundles the app and its pinned dependencies. Install Python 3.13 x64
+and FreeCAD first. Choose Codex registration during setup or use the standalone MCP/Python
+runtime. The app requires no OpenAI API key for these workflows.
 
-Use `release_native_session` after saving every headless document to free the owned
-FreeCAD worker without closing the MCP connection. Proven startup refusals before
-process creation, including job allocation that returns no handle, return newly acquired
-native capacity; unassessed launch outcomes retain it. Dirty or uncertain work keeps its
-ownership; live mode detaches from the user GUI. See [native lifecycle](docs/NATIVE.md).
-
-Native cleanup attempts independent ready-pipe closure even when job/claim cleanup
-fails. Cleanup errors retain ownership and admission; repeated close reports the
-original failure without replaying shutdown.
-
-The host dependency is pinned to `universal-codex-tools==26.1103.235526` and MCP `2.3.0`. FreeCAD's bundled
-Python stays independent of host MCP/Pydantic packages. The Python distribution/CLI remains
-`codex-freecad`, the import is `codex_freecad`, and the plugin ID is `freecad-modeling`.
-
-The framework closes lock-file handles when preparation fails before admission.
-The installer migrates only reviewed prior launcher bytes and keeps old runtimes.
-Startup retains complete runtime verification while avoiding repeated metadata
-queries for each file; all file contents remain freshly hashed.
-New process-generation and session journals use owner-addressed, sharded history
-under the existing native state root. Retained historical records no longer
-consume live connection admission. Legacy records and uncertainty barriers remain
-in place, with exact-owner recovery lookup across all supported layouts.
-
-| Connection | Scope | Guide |
+| Workflow | What it provides | Guide |
 | --- | --- | --- |
-| Standalone native | 28 tools: shared CAD tools plus target review, native workflow and session release; private headless worker or explicitly pinned live bridge | [Native profile](docs/NATIVE.md) |
-| Standalone offline | Four tools for FCStd ZIP/XML evidence and bundled schema references; no native CAD | [Offline profile](docs/OFFLINE.md) |
-| Checkout direct | Development API only; not published by the installer | [Connections](docs/CONNECTIONS.md) |
-| Experimental app-owned host | Immutable backend publications, retained contexts and runtime guidance | [Framework guide](docs/FRAMEWORK.md) |
+| Live FreeCAD | Visible native edits, selection, CAD panel and movable assemblies | [Live connection](docs/CONNECTIONS.md) |
+| Headless modeling | Persistent FreeCADCmd worker with the same modeling operations | [Native profile](docs/NATIVE.md) |
+| Offline inspection | FCStd ZIP/XML evidence and bundled schema references without FreeCAD | [Offline profile](docs/OFFLINE.md) |
+| Python and extensions | Direct API access and reloadable engineering capabilities | [Engineering tools](docs/ENGINEERING.md) |
 
-The native profile defines 48 metadata slots in one shared pool: 24 steady connections plus
-24 overlapping reconnects. Slots 0–15 retain the 128 MiB Windows commit reservation used by
-release 26.1024.101538; slots 16–47 use 96 MiB, giving a 5 GiB metadata-only reservation.
-The smaller reservation is distinct from measured private memory use. Native capacity
-is reserved only at the first backend call and remains with that connection until cleanup. A
-competing native call returns a busy explanation before dispatch. Hash/revision guards and durable
-uncertainty receipts protect file operations; a new chat does not reconcile an unknown write.
-Windows metadata directories retain their original creation/open handles and parent chain;
-directory replacement and foreign ownership or permissions refuse without ACL repair.
-Existing connections retain their leases and count in the same pool during updates. Earlier
-four-slot legacy generations retain their original policies and are reported separately. See the
-[connection development and capacity guide](docs/CONNECTION_READINESS.md) for limits and proof requirements.
+The app owns its standalone MCP server, Codex plugin and native skills. It uses the shared
+framework library from [CodexMCPBroker](https://github.com/votecoffee/CodexMCPBroker);
+that project's separate Windows manager is optional. No broker route is installed.
 
-New metadata-only sessions carry an explicit retention contract. At the history bound,
-the server can archive an exact departed supervisor's stateless records while preserving
-their original active/unknown outcomes. Native-used, referenced, uncertain and live
-records remain protected. A reviewed, hash-bound bootstrap allowlist supports the
-specific older release documented in the connection guide; older records are never
-adopted automatically.
-
-New frontends use one fixed `frontend-history-v1` namespace for session and
-generation records. Existing histories stay intact, with recovery lookup across
-both locations. Native receipts, resources, workspace and capacity locks keep
-using the original configured state; this history migration does not bypass
-native uncertainty or start another native owner.
-
-At the 256-record history limit, admission can retain up to 16 closed, stateless
-metadata sessions per transaction. Original files, identities, permissions and
-byte-identical before-images remain available through a private archive index.
-Native receipts, resource references, live or uncertain owners and invalid records
-are excluded. Archival is finite and interrupted transactions block new admission;
-process absence never becomes a successful native or process-exit receipt.
-
-Headless geometry, save/reopen/export and process cleanup have been exercised separately from
-source/fixture checks. GUI interaction, physical dragging and experimental shared-host acceptance
-remain separate. See [validation scope](docs/VALIDATION.md) and [service management](docs/SERVICE_MANAGEMENT.md).
-Application release stamps, framework versions and protocol versions are independent; see
-[versioning](docs/VERSIONING.md) and the [changelog](docs/CHANGELOG.md).
+See [validation scope](docs/VALIDATION.md) for native and GUI acceptance boundaries,
+[connection readiness](docs/CONNECTION_READINESS.md) for capacity and ownership contracts,
+and the [changelog](docs/CHANGELOG.md) for release details.
 
 ## Table of Contents
 
@@ -101,7 +45,7 @@ Application release stamps, framework versions and protocol versions are indepen
 
 ## Background
 
-The checkout direct backend exposes 25 fixed MCP tools (27 in the standalone native profile) and 44 structured operation kinds, with additional CAD capabilities discovered through an extension catalog. Native features, dimensions and dependencies remain editable after saving and reopening FCStd files.
+The checkout direct backend exposes a fixed MCP tool interface and structured modeling operations, with additional CAD capabilities discovered through an extension catalog. Native features, dimensions and dependencies remain editable after saving and reopening FCStd files.
 
 Supported workflows include sketches, pads and pockets, revolutions, patterns, sweeps and helices, lofts, mirrors, expressions, STEP/BREP/STL import, edge finishing, holes, simplified fasteners and assemblies with fixed, revolute and slider joints. The live backend also provides selection, viewport images and a native **Codex CAD** dock with parameter controls, playback and viewport dragging.
 
@@ -113,12 +57,21 @@ Coverage is growing: closed-loop joint driving, nested assemblies, contact dynam
 
 - **FreeCAD 1.0.2**, including `FreeCADCmd`, installed separately. Other FreeCAD versions are unverified.
 - **Python 3.13** and the Windows Python launcher (`py`) for the PowerShell setup script. The package declares Python 3.11 or later; the reference host environment is Python 3.13 on Windows.
-- **Git** to clone the repository.
+- **Git** for source-checkout installation only. The Windows download does not require Git.
 - **Codex CLI**, if installing the standalone plugin. Other MCP clients use the retained stable stdio route.
 
 FreeCAD uses its bundled Python interpreter. Do not install the host MCP dependencies into FreeCAD's Python. See [validation scope](docs/VALIDATION.md) for platform and runtime boundaries.
 
-### Install the stable standalone server
+### Windows installer
+
+Download [FreeCADMCPServer-windows-x64-setup.exe](https://github.com/votecoffee/FreeCADMCPServer/releases/latest/download/FreeCADMCPServer-windows-x64-setup.exe)
+from the latest release, verify its published SHA-256, and run it. Keep **Register the
+app-owned Codex plugin** checked when Codex CLI is available, or clear it for standalone
+MCP/Python use. It embeds the reviewed framework wheel and runtime dependencies.
+No administrator access is needed. See [Windows setup and release builds](docs/WINDOWS_RELEASE.md)
+for prerequisites, installation paths, logs and the unsigned executable's limitations.
+
+### Install the stable standalone server from source
 
 From PowerShell, using a clean committed checkout:
 
@@ -252,6 +205,7 @@ For a complete BOM, thickness-study and drawing example, run `.venv\Scripts\pyth
 
 ## Documentation
 
+- [Windows installer, release builds and demo capture](docs/WINDOWS_RELEASE.md)
 - [Stable standalone launcher, updates and recovery](docs/STABLE_LAUNCHER.md)
 
 - [Experimental shared-framework host and backend publication](docs/FRAMEWORK.md)

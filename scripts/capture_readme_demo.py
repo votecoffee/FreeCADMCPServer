@@ -1,6 +1,7 @@
 """Operator-run isolated FreeCAD demo capture; --verify uses FreeCADCmd only."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -22,6 +23,23 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     root = Path(__file__).resolve().parents[1]
+    release_manifest = root / "release-manifest.json"
+    if release_manifest.exists():
+        commit = json.loads(release_manifest.read_bytes())["source_commit"]
+    else:
+        resolved = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True
+        )
+        commit = resolved.stdout.strip() if resolved.returncode == 0 else None
+    provenance = {
+        "source_commit": commit,
+        "source_sha256": {
+            name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+            for name in ("examples/readme_pipeline.py", "src/codex_freecad/engine.py")
+        },
+        "mode": "capture" if args.capture else "verify",
+    }
+    (output / "source.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     executable = Path(find_freecad_cmd(args.freecad_cmd))
     code = (
         "import sys, traceback\nfrom pathlib import Path\n"
@@ -84,6 +102,15 @@ def main():
             optimize=False,
             disposal=2,
         )
+        with Image.open(output / "pipeline.gif") as animation:
+            from PIL import ImageSequence
+
+            duration = sum(
+                frame.info.get("duration", 0) for frame in ImageSequence.Iterator(animation)
+            )
+        if not 15000 <= duration <= 30000:
+            raise RuntimeError(f"GIF duration is {duration / 1000:.2f}s; inspect capture timing")
+        print(f"Verified GIF duration: {duration / 1000:.2f}s")
         print("Created application.png and pipeline.gif")
     print(receipt.read_text(encoding="utf-8") if args.verify else "Capture complete.")
 

@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import shutil
 import stat
 import subprocess
@@ -84,6 +85,9 @@ def git(project, *args):
 
 
 def build_wheel(project, destination):
+    manifest = project / "release-manifest.json"
+    if manifest.exists():
+        return release_wheel(project, manifest)
     if git(project, "status", "--porcelain", "--untracked-files=normal").strip():
         raise ValueError("Build a clean committed source tree; retain uncommitted work")
     commit = git(project, "rev-parse", "HEAD").decode().strip()
@@ -125,6 +129,35 @@ def build_wheel(project, destination):
         raise ValueError("Source changed during package preparation")
     newline_variations = [name for name, data in packaged.items() if expected[name] != data]
     return wheel, commit, newline_variations
+
+
+def release_wheel(project, manifest):
+    """Install the exact prebuilt wheel shipped in a Windows release, without Git/build tools."""
+    if (project / ".git").exists():
+        raise ValueError("A development checkout must use the clean committed source build")
+    receipt = json.loads(ordinary(manifest).read_bytes())
+    filename = f"codex_freecad-{__package_version__}-py3-none-any.whl"
+    if (
+        receipt.get("schema_version") != 1
+        or receipt.get("package_version") != __package_version__
+        or receipt.get("app_wheel") != filename
+        or not re.fullmatch(r"[0-9a-f]{40}", receipt.get("source_commit", ""))
+    ):
+        raise ValueError("Invalid prebuilt release manifest")
+    wheel = ordinary(project / "wheelhouse" / filename)
+    content = wheel_files(wheel, receipt.get("app_sha256"))
+    expected = {
+        path.relative_to(project / "src").as_posix(): path.read_bytes()
+        for path in (project / "src/codex_freecad").rglob("*")
+        if path.is_file() and path.suffix in {".py", ".md", ".json"}
+    }
+    packaged = {name: data for name, data in content.items() if name.startswith("codex_freecad/")}
+    if set(packaged) != set(expected) or any(
+        data.replace(b"\r\n", b"\n") != expected[name].replace(b"\r\n", b"\n")
+        for name, data in packaged.items()
+    ):
+        raise ValueError("Prebuilt wheel differs from shipped application source")
+    return wheel, receipt["source_commit"], []
 
 
 def legacy_binding(project):

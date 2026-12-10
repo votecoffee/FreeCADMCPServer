@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 26.1210.133950
+
+- Add an embedded-payload Windows x64 setup executable, offline locked runtime wheels,
+  exact prebuilt-wheel/source verification, optional Codex registration and Start menu entry.
+- Add an operator-run 22-second native FreeCAD pipeline recorder and headless save/reopen check.
+- Add an original connected-cube project logo and GitHub social-preview artwork.
+
 ### 26.1104.092738
 
 - Match the setup script's metadata version check to its reviewed framework
