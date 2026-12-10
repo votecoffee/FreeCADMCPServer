@@ -2,6 +2,7 @@
 
 `planetary-gearbox.png` is an actual FreeCAD viewport rendering of the example planetary
 gearbox. It is a model preview; it does not include FreeCAD's menus or CAD dock.
+The original RGB pixels are preserved; ancillary metadata is removed for publication.
 
 `pipeline.gif` is a **22-second edited native viewport demonstration**: build the gearbox,
 inspect an exploded view, drive its revolute joints, then save native geometry and export

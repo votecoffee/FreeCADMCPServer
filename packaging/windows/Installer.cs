@@ -75,7 +75,8 @@ internal static class Installer
         string arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + Quote(script)
             + " -Wheelhouse " + Quote(Path.Combine(payload, "wheelhouse"))
             + " -Integration " + (codex ? "standalone" : "none");
-        if (!String.IsNullOrWhiteSpace(nativeTarget)) arguments += " -FreeCADCmd " + Quote(nativeTarget);
+        if (!String.IsNullOrWhiteSpace(nativeTarget))
+            arguments += " -FreeCADCmd " + Quote(nativeTarget) + " -ShortcutMode headless";
         ProcessStartInfo start = new ProcessStartInfo(shell, arguments);
         start.UseShellExecute = false;
         start.CreateNoWindow = true;

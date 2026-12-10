@@ -25,7 +25,9 @@ runtime. Installing does not launch FreeCAD. Source releases still support `Inst
 Release files default to `%LOCALAPPDATA%\Programs\FreeCADMCPServer`. The durable runtime,
 selected profile, state and default model workspace remain under
 `%USERPROFILE%\.local\share\FreeCADMCPServer`, or their previously configured locations.
-Updates retain earlier runtimes and the existing native binding. The setup log is
+Updates retain earlier runtimes and the existing native binding.
+An explicit `FreeCADCmd.exe` path selects headless mode; leave it blank to retain an
+existing live-bridge binding. The setup log is
 `setup.log` in the chosen release folder. A failed setup retains its extracted files;
 after correcting a prerequisite, retry with that folder's `Install.cmd`.
 

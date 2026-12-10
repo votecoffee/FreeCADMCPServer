@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import shutil
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageSequence
@@ -89,12 +88,18 @@ def main():
     with Image.open(target) as animation:
         duration = sum(frame.info.get("duration", 0) for frame in ImageSequence.Iterator(animation))
     assert duration == 22000
-    shutil.copyfile(args.input / INPUTS[0], args.output / "planetary-gearbox.png")
+    # FreeCAD PNG metadata can contain the source workstation's absolute path.
+    # Preserve the actual RGB pixels while excluding all ancillary metadata.
+    with Image.open(args.input / INPUTS[0]) as source:
+        clean = Image.new("RGB", source.size)
+        clean.paste(source.convert("RGB"))
+        clean.save(args.output / "planetary-gearbox.png", optimize=True)
     manifest = {
         "format": "edited native viewport demonstration",
         "duration_ms": duration,
         "motion": "Every original native joint pose and frame duration, replayed twice",
         "timing": "Presentation pacing; not wall-clock modeling performance",
+        "public_preview": "Original RGB pixels; ancillary PNG metadata removed",
         "source_examples": ["examples/planetary_gearbox.py", "examples/movable_planetary.py"],
         "input_sha256": {
             name: hashlib.sha256((args.input / name).read_bytes()).hexdigest() for name in INPUTS

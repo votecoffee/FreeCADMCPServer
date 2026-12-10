@@ -3,6 +3,7 @@
   "duration_ms": 22000,
   "motion": "Every original native joint pose and frame duration, replayed twice",
   "timing": "Presentation pacing; not wall-clock modeling performance",
+  "public_preview": "Original RGB pixels; ancillary PNG metadata removed",
   "source_examples": [
     "examples/planetary_gearbox.py",
     "examples/movable_planetary.py"
@@ -15,6 +16,6 @@
   },
   "output_sha256": {
     "pipeline.gif": "8566ed9d05dbdef2dd9c194725a6009ea758814ad50366ebe17f51b106bff21e",
-    "planetary-gearbox.png": "d9163d9dd0cc7e18994610d2ce5b9bfc6c62fb49151caa60cf015b55eb8b34eb"
+    "planetary-gearbox.png": "3096e90c084d5bffe42cbb617fccf9761e05bbf828ddccf9bec53cb80c891194"
   }
 }
